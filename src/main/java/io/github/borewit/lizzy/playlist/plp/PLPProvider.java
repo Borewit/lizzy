@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.plp;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -92,7 +94,7 @@ public class PLPProvider implements SpecificPlaylistProvider {
       if (line.length() > 0) {
         // First the PLP marker string.
         if (!magic1Found) {
-          if (!"PLP PLAYLIST".equals(line)) // NOPMD Deeply nested if then statement
+          if (!"PLP PLAYLIST".equals(line))
           {
             throw new IllegalArgumentException("Not a PLP playlist format");
           }
@@ -103,7 +105,7 @@ public class PLPProvider implements SpecificPlaylistProvider {
 
         // Then the version marker string.
         if (!magic2Found) {
-          if (!"VERSION 1.20".equals(line)) // NOPMD Deeply nested if then statement
+          if (!"VERSION 1.20".equals(line))
           {
             logger.error("Malformed PLP playlist (no version information)");
             ret = null;
@@ -148,46 +150,18 @@ public class PLPProvider implements SpecificPlaylistProvider {
     final PLP ret = new PLP();
     ret.setProvider(this);
 
-    addToPlaylist(ret.getFilenames(), playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "PLP", content -> addToPlaylist(ret.getFilenames(), content));
 
     return ret;
   }
 
   /**
-   * Adds the song file names referenced in the specified generic playlist component to the input list.
+   * Adds the song file name of the specified content to the input list.
    *
    * @param filenames the resulting list of file names. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
    */
-  private void addToPlaylist(final List<String> filenames, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence seq = (Sequence) component;
-
-      if (seq.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLP playlist cannot handle a sequence repeated indefinitely");
-      }
-
-      for (int iter = 0; iter < seq.getRepeatCount(); iter++) {
-        seq.getComponents().forEach(c -> addToPlaylist(filenames, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A parallel time container is incompatible with a PLP playlist");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A PLP playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLP playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          filenames.add(media.getSource().toString()); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
-        }
-      }
-    }
+  private void addToPlaylist(final List<String> filenames, final Content content) {
+    filenames.add(content.toString()); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
   }
 }

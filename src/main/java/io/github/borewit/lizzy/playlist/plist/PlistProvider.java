@@ -27,7 +27,9 @@ package io.github.borewit.lizzy.playlist.plist;
 import com.dd.plist.*;
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.xml.Version;
 
 import java.io.IOException;
@@ -99,75 +101,44 @@ public class PlistProvider implements SpecificPlaylistProvider {
     //playlistDict.put("Playlist Persistent ID", new NSString(???));
     playlistDict.put("All Items", NSObject.fromJavaObject(true));
     ArrayList<NSDictionary> playlistArray = new ArrayList<>();
-    addToPlaylist(tracks, playlistArray, playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "PLIST", content -> addToPlaylist(tracks, playlistArray, content));
     playlistDict.put("Playlist Items", playlistArray);
 
     return new PlistPlaylist(this, rootDict);
   }
 
   /**
-   * Adds the specified generic playlist component, and all its childs if any, to the input track list and playlist.
+   * Adds one entry for the specified content to the input track list and playlist.
    *
    * @param tracks        the list of tracks. Shall not be <code>null</code>.
    * @param playlistItems the playlist. Shall not be <code>null</code>.
-   * @param component     the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content       the content of the entry to add. Shall not be <code>null</code>.
    */
   @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
-  private void addToPlaylist(final NSDictionary tracks, List<NSDictionary> playlistItems, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence sequence = (Sequence) component;
+  private void addToPlaylist(final NSDictionary tracks, List<NSDictionary> playlistItems, final Content content) {
+    // Adds a playlist entry.
+    final NSDictionary entry = new NSDictionary();
+    entry.put("Track ID", new NSNumber(System.identityHashCode(content)));
+    playlistItems.add(entry);
 
-      if (sequence.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLIST playlist cannot handle a sequence repeated indefinitely");
-      }
+    // Adds a new track.
+    final NSDictionary track = new NSDictionary();
+    tracks.put(Integer.toString(System.identityHashCode(content)), track);
 
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(c -> addToPlaylist(tracks, playlistItems, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A PLIST playlist cannot play different media at the same time");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
+    track.put("Track ID", new NSNumber(System.identityHashCode(content)));
 
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A PLIST playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLIST playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          // Adds a playlist entry.
-          final NSDictionary entry = new NSDictionary();
-          entry.put("Track ID", new NSNumber(System.identityHashCode(media.getSource())));
-          playlistItems.add(entry);
-
-          // Adds a new track.
-          final NSDictionary track = new NSDictionary();
-          tracks.put(Integer.toString(System.identityHashCode(media.getSource())), track);
-
-          track.put("Track ID", new NSNumber(System.identityHashCode(media.getSource())));
-
-          if (media.getSource().getLength() >= 0L) // NOPMD Deeply nested if then statement
-          {
-            track.put("Size", new NSNumber((int) media.getSource().getLength()));
-          }
-
-          if (media.getSource().getDuration() >= 0L) // NOPMD Deeply nested if then statement
-          {
-            track.put("Total Time", new NSNumber((int) media.getSource().getDuration()));
-          }
-
-          if (media.getSource().getLastModified() > 0L) // NOPMD Deeply nested if then statement
-          {
-            track.put("Date Modified", new NSDate(new Date(media.getSource().getLastModified())));
-          }
-
-          track.put("Location", new NSString(media.getSource().toString()));
-        }
-      }
+    if (content.getLength() >= 0L) {
+      track.put("Size", new NSNumber((int) content.getLength()));
     }
+
+    if (content.getDuration() >= 0L) {
+      track.put("Total Time", new NSNumber((int) content.getDuration()));
+    }
+
+    if (content.getLastModified() > 0L) {
+      track.put("Date Modified", new NSDate(new Date(content.getLastModified())));
+    }
+
+    track.put("Location", new NSString(content.toString()));
   }
 }

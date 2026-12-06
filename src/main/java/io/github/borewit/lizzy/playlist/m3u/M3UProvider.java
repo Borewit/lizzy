@@ -4,6 +4,7 @@ import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.playlist.Playlist;
 import io.github.borewit.lizzy.playlist.SpecificPlaylist;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,7 +66,7 @@ public class M3UProvider extends AbstractM3UProvider {
     final M3U ret = new M3U();
     ret.setProvider(this);
 
-    super.addToPlaylist(ret.getResources(), playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "M3U", content -> addResource(ret.getResources(), content));
 
     return ret;
   }

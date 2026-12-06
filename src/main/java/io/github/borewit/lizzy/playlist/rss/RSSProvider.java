@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.rss;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.xml.Version;
 import io.github.borewit.lizzy.playlist.xml.rss20.Channel;
 import io.github.borewit.lizzy.playlist.xml.rss20.Enclosure;
@@ -112,102 +114,69 @@ public class RSSProvider extends JaxbPlaylistProvider<Rss> {
     channel.setLastBuildDate(rfc822date);
     channel.setGenerator("Lizzy v" + Version.CURRENT);
 
-    addToPlaylist(channel, playlist.getRootSequence()); // May throw Exception
+    PlaylistFlattener.forEachContent(playlist, "RSS", content -> addToPlaylist(channel, content));
 
     return new RSSPlaylist(this, rss);
   }
 
   /**
-   * Adds the specified generic playlist component, and all its childs if any, to the input RSS channel.
+   * Adds one entry for the specified content to the input RSS channel.
    *
    * @param channel   the parent RSS channel. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
    * @throws NullPointerException if <code>channel</code> is <code>null</code>.
-   * @throws NullPointerException if <code>component</code> is <code>null</code>.
-   * @throws Exception            if this service provider is unable to represent the input playlist.
+   * @throws NullPointerException if <code>content</code> is <code>null</code>.
    */
   @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
-  private void addToPlaylist(final Channel channel, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence sequence = (Sequence) component;
+  private void addToPlaylist(final Channel channel, final Content content) {
+    final Item item = new Item();
+    String url;
 
-      if (sequence.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A RSS playlist cannot handle a sequence repeated indefinitely");
+    if (_useRSSMedia) {
+      final MediaContent mediaContent = new MediaContent();
+      try {
+        mediaContent.setUrl(content.getURL().toString()); // May throw SecurityException, URISyntaxException.
+      } catch (MalformedURLException e) {
+        throw new RuntimeException(e);
+      }
+      url = mediaContent.getUrl();
+      mediaContent.setFileSize(content.getLength());
+      mediaContent.setType(content.getType());
+      mediaContent.setIsDefault(true);
+
+      if (content.getDuration() >= 0L) {
+        mediaContent.setDuration((content.getDuration() + 999L) / 1000L);
       }
 
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(c -> addToPlaylist(channel, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A RSS playlist doesn't support concurrent media");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A RSS playlist cannot handle a timed media");
+      if (content.getWidth() >= 0) {
+        mediaContent.setWidth(content.getWidth());
       }
 
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A RSS playlist cannot handle a media repeated indefinitely");
+      if (content.getHeight() >= 0) {
+        mediaContent.setHeight(content.getHeight());
       }
 
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final Item item = new Item();
-          String url;
-
-          if (_useRSSMedia) {
-            final MediaContent content = new MediaContent();
-            try {
-              content.setUrl(media.getSource().getURL().toString()); // May throw SecurityException, URISyntaxException.
-            } catch (MalformedURLException e) {
-              throw new RuntimeException(e);
-            }
-            url = content.getUrl();
-            content.setFileSize(media.getSource().getLength());
-            content.setType(media.getSource().getType());
-            content.setIsDefault(true);
-
-            if (media.getSource().getDuration() >= 0L) // NOPMD Deeply nested if..then statements are hard to read
-            {
-              content.setDuration((media.getSource().getDuration() + 999L) / 1000L);
-            }
-
-            if (media.getSource().getWidth() >= 0) // NOPMD Deeply nested if..then statements are hard to read
-            {
-              content.setWidth(media.getSource().getWidth());
-            }
-
-            if (media.getSource().getHeight() >= 0) // NOPMD Deeply nested if..then statements are hard to read
-            {
-              content.setHeight(media.getSource().getHeight());
-            }
-
-            item.getContent().add(content);
-          } else {
-            final Enclosure enclosure = new Enclosure();
-            try {
-              enclosure.setUrl(media.getSource().getURI().toString()); // May throw SecurityException, URISyntaxException.
-            } catch (URISyntaxException e) {
-              throw new RuntimeException(e);
-            }
-            url = enclosure.getUrl();
-            enclosure.setLength(media.getSource().getLength());
-
-            if (media.getSource().getType() != null) // NOPMD Deeply nested if..then statements are hard to read
-            {
-              enclosure.setType(media.getSource().getType());
-            }
-
-            item.setEnclosure(enclosure);
-          }
-
-          item.setTitle(url);
-
-          channel.getItem().add(item);
-        }
+      item.getContent().add(mediaContent);
+    } else {
+      final Enclosure enclosure = new Enclosure();
+      try {
+        enclosure.setUrl(content.getURI().toString()); // May throw SecurityException, URISyntaxException.
+      } catch (URISyntaxException e) {
+        throw new RuntimeException(e);
       }
+      url = enclosure.getUrl();
+      enclosure.setLength(content.getLength());
+
+      if (content.getType() != null) {
+        enclosure.setType(content.getType());
+      }
+
+      item.setEnclosure(enclosure);
     }
+
+    item.setTitle(url);
+
+    channel.getItem().add(item);
   }
 
   /**
