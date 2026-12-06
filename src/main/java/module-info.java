@@ -40,6 +40,7 @@ module io.github.borewit.lizzy {
   opens io.github.borewit.lizzy.playlist.smil20.xml;
   opens io.github.borewit.lizzy.playlist.xml.rss20.media;
 
+  // In the order the providers are tried to read a playlist, the same as in META-INF/services
   provides io.github.borewit.lizzy.playlist.SpecificPlaylistProvider with
     io.github.borewit.lizzy.playlist.pla.PLAProvider,
     io.github.borewit.lizzy.playlist.asx.AsxProvider,
@@ -54,9 +55,10 @@ module io.github.borewit.lizzy {
     io.github.borewit.lizzy.playlist.pls.PLSProvider,
     io.github.borewit.lizzy.playlist.mpcpl.MPCPLProvider,
     io.github.borewit.lizzy.playlist.plp.PLPProvider,
-    io.github.borewit.lizzy.playlist.m3u.M3UProvider,
     io.github.borewit.lizzy.playlist.m3u.M3U8Provider,
-    io.github.borewit.lizzy.playlist.jspf.JspfProvider;
+    io.github.borewit.lizzy.playlist.jspf.JspfProvider,
+    // Shall be last, as the M3U format can match almost everything
+    io.github.borewit.lizzy.playlist.m3u.M3UProvider;
 
   uses io.github.borewit.lizzy.playlist.SpecificPlaylistProvider;
 
