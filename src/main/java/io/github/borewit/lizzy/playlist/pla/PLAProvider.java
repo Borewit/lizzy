@@ -77,9 +77,10 @@ public class PLAProvider implements SpecificPlaylistProvider {
 
     // The playlist format is very simple.
     // A conforming playlist file consists of 1+N null-padded 512-byte frames, where N is the number of songs in the playlist.
-    final byte[] array = new byte[512];
+    final byte[] array = new byte[PLA.FRAME_SIZE];
 
-    if (inputStream.read(array) != 512) // Throws NullPointerException if in is null. May throw IOException.
+    // A stream may give less bytes than asked for, without having reached its end
+    if (inputStream.readNBytes(array, 0, array.length) != array.length) // Throws NullPointerException if in is null. May throw IOException.
     {
       throw new IllegalArgumentException("Not a PLA playlist format (file too small)");
     }
@@ -101,7 +102,7 @@ public class PLAProvider implements SpecificPlaylistProvider {
       (((int) array[0] & 0x0ff) << 24);
 
     for (int i = 0; i < nbSongs; i++) {
-      if (inputStream.read(array) != 512) // May throw IOException.
+      if (inputStream.readNBytes(array, 0, array.length) != array.length) // May throw IOException.
       {
         logger.error("Malformed PLA playlist (file too small)");
         ret = null;
@@ -119,7 +120,10 @@ public class PLAProvider implements SpecificPlaylistProvider {
       // As the filesystem type is VFAT, it is encoded as big-endian UTF-16 without a byte order mark.
       // I have not tried whether the player recognizes wider than two-byte characters.
       // Also, I have used only absolute paths, I don't know if relative paths would work.
-      final String songFilename = new String(array, 2, 510, StandardCharsets.UTF_16BE); // Shall not throw UnsupportedEncodingException, IndexOutOfBoundsException. NOPMD Avoid instantiating new objects inside loops
+      final String frameText = new String(array, 2, PLA.MAX_FILENAME_BYTES, StandardCharsets.UTF_16BE); // Shall not throw UnsupportedEncodingException, IndexOutOfBoundsException. NOPMD Avoid instantiating new objects inside loops
+      // The file name ends at the first null character, the rest of the frame is padding
+      final int end = frameText.indexOf('\0');
+      final String songFilename = end < 0 ? frameText : frameText.substring(0, end);
 
       // The index and filename are everything there is in a single song frame.
       // Note that the filename must fit into one 512-byte frame.

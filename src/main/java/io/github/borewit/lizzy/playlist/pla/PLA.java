@@ -52,6 +52,16 @@ public class PLA implements SpecificPlaylist {
    */
   private final List<String> _filenames = new ArrayList<String>();
 
+  /**
+   * The size of the header, and of the frame of each song, in bytes.
+   */
+  static final int FRAME_SIZE = 512;
+
+  /**
+   * The number of bytes a frame has for the file name of a song, encoded as UTF-16.
+   */
+  static final int MAX_FILENAME_BYTES = FRAME_SIZE - 2;
+
   public void setProvider(final SpecificPlaylistProvider provider) {
     _provider = provider;
   }
@@ -63,7 +73,14 @@ public class PLA implements SpecificPlaylist {
 
   @Override
   public void writeTo(final OutputStream out) throws IOException {
-    byte[] array = new byte[512];
+    // A file name must fit in a frame: nothing is written if one does not
+    for (String filename : _filenames) {
+      if (filename.getBytes(StandardCharsets.UTF_16BE).length > MAX_FILENAME_BYTES) {
+        throw new IOException("File name too long for a PLA playlist, at most " + (MAX_FILENAME_BYTES / 2) + " characters: " + filename);
+      }
+    }
+
+    byte[] array = new byte[FRAME_SIZE];
     Arrays.fill(array, (byte) 0);
     array[4] = 'i';
     array[5] = 'r';
