@@ -48,6 +48,11 @@ import java.util.List;
  * @since 0.3.0
  */
 public class MPCPLProvider implements SpecificPlaylistProvider {
+
+  /**
+   * The highest entry index accepted: an index creates the entries before it.
+   */
+  static final int MAX_ENTRIES = 1_000_000;
   private final Logger logger = LogManager.getLogger(MPCPLProvider.class);
 
   public static Charset TextEncoding = StandardCharsets.UTF_8;
@@ -124,22 +129,29 @@ public class MPCPLProvider implements SpecificPlaylistProvider {
         final String key = line.substring(0, idx).trim().toLowerCase(); // Shall not throw IndexOutOfBoundsException.
         final String value = line.substring(idx + 1).trim(); // Shall not throw IndexOutOfBoundsException.
 
-        int resourceIndex;
+        final int entryIndex;
 
         try {
-          resourceIndex = Integer.parseInt(resourceIndexString) - 1; // May throw NumberFormatException.
+          entryIndex = Integer.parseInt(resourceIndexString); // May throw NumberFormatException.
         } catch (NumberFormatException e) {
-          logger.error(e.toString());
+          logger.error("Invalid MPCPL entry index: " + resourceIndexString);
+          ret = null;
+          break;
+        }
+
+        // The first entry has index 1
+        if (entryIndex < 1 || entryIndex > MAX_ENTRIES) {
+          logger.error("MPCPL entry index out of range: " + entryIndex);
           ret = null;
           break;
         }
 
         // Ensure that the resource list has enough slots.
-        for (int i = ret.getResources().size(); i < (resourceIndex + 1); i++) {
+        while (ret.getResources().size() < entryIndex) {
           ret.getResources().add(new Resource()); // NOPMD Avoid instantiating new objects inside loops
         }
 
-        final Resource resource = ret.getResources().get(resourceIndex); // Shall not throw ArrayIndexOutOfBoundsException.
+        final Resource resource = ret.getResources().get(entryIndex - 1);
 
         if ("filename".equals(key)) {
           resource.setFilename(value);
