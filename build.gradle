@@ -63,17 +63,6 @@ extraJavaModuleInfo {
   }
 }
 
-task javadocJar(type: Jar) {
-  from javadoc
-  archiveClassifier.set('javadoc')
-}
-
-task sourcesJar(type: Jar) {
-  archiveClassifier.set('sources')
-  from sourceSets.main.allSource
-  duplicatesStrategy = DuplicatesStrategy.INCLUDE
-}
-
 java {
   withSourcesJar()
   withJavadocJar()
@@ -145,10 +134,6 @@ publishing {
   }
 }
 
-task checkStyle(type: DefaultTask, dependsOn: [checkstyleMain, checkstyleTest]) {
-  group = 'verification'
-}
-
 signing {
   useGpgCmd()
   sign publishing.publications.mavenJava
@@ -161,10 +146,6 @@ tasks.withType(Test).configureEach {
 javadoc {
   options.addBooleanOption("Xdoclint:none", true)
   options.addStringOption("Xmaxwarns", "1")
-}
-
-task checkJavaSources(type: SourceTask) {
-  source 'src/main/java'
 }
 
 // Prevent generated Java sources from being checkstyled
