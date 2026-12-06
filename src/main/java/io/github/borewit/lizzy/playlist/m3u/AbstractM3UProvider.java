@@ -32,6 +32,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Locale;
@@ -45,6 +47,15 @@ import static io.github.borewit.lizzy.playlist.AbstractPlaylistProvider.wrapInBo
  * @version $Revision: 91 $
  */
 abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
+
+  private static final String EXTINF = "#EXTINF";
+
+  /**
+   * The longest duration, in seconds, which can be converted to milliseconds.
+   */
+  private static final BigDecimal MAX_DURATION_SECONDS = BigDecimal.valueOf(Long.MAX_VALUE / 1000L);
+
+  private static final BigDecimal HALF_A_SECOND = new BigDecimal("0.5");
 
   protected SpecificPlaylist readPlaylist(final AbstractM3U m3uPlaylist, final InputStream inputStream, Charset encoding) throws IOException {
 
@@ -60,7 +71,7 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
 
     String line;
     String songName = null;
-    String songLength = null;
+    long songLength = -1L;
 
     while ((line = reader.readLine()) != null) // May throw IOException.
     {
@@ -74,20 +85,10 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
         if ((firstChar == '<') || (firstChar == '[')) {
           throw new IllegalArgumentException("Doesn't seem to be a M3U playlist (and related ones)");
         } else if (firstChar == '#') {
-          if (line.toUpperCase(Locale.ENGLISH).startsWith("#EXTINF")) {
-            final int indA = line.indexOf(',', 0);
-
-            if (indA >= 0) // NOPMD Deeply nested if then statement
-            {
-              songName = line.substring(indA + 1, line.length());
-            }
-
-            final int indB = line.indexOf(':', 0);
-
-            if ((indB >= 0) && (indB < indA)) // NOPMD Deeply nested if then statement
-            {
-              songLength = line.substring(indB + 1, indA).trim();
-            }
+          if (line.toUpperCase(Locale.ENGLISH).startsWith(EXTINF)) {
+            final int titleIndex = indexOfExtInfTitle(line);
+            songName = titleIndex < 0 ? null : line.substring(titleIndex);
+            songLength = parseExtInfDuration(line);
           }
           // Otherwise ignore the comment.
           // In particular VLC directives "EXTVLCOPT:<param>=<value>" are ignored.
@@ -97,14 +98,12 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
           resource.setLocation(line);
           resource.setName(songName); // songName may be null.
 
-          if (songLength != null) {
-            resource.setLength(Long.parseLong(songLength)); // May throw NumberFormatException.
-          }
+          resource.setLength(songLength);
 
           m3uPlaylist.getResources().add(resource);
 
           songName = null;
-          songLength = null;
+          songLength = -1L;
         }
       }
     }
@@ -112,6 +111,75 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     return m3uPlaylist;
   }
 
+  /**
+   * Searches for the title in an <code>#EXTINF</code> directive: <code>#EXTINF:&lt;duration&gt; [&lt;attributes&gt;],&lt;title&gt;</code>.
+   * The title follows the first comma which is not part of a quoted attribute value, like in <code>group-title="News, sport"</code>.
+   *
+   * @param line an <code>#EXTINF</code> directive.
+   * @return the index of the first character of the title, <code>-1</code> if there is no title.
+   */
+  static int indexOfExtInfTitle(final String line) {
+    boolean quoted = false;
+
+    for (int i = 0; i < line.length(); i++) {
+      final char c = line.charAt(i);
+
+      if (c == '"') {
+        quoted = !quoted;
+      } else if (c == ',' && !quoted) {
+        return i + 1;
+      }
+    }
+
+    if (!quoted) {
+      // The only commas are part of quoted attribute values: there is no title.
+      return -1;
+    }
+
+    // Unbalanced quotes: fall back to the first comma.
+    final int firstComma = line.indexOf(',');
+    return firstComma < 0 ? -1 : firstComma + 1;
+  }
+
+  /**
+   * Parses the duration of an <code>#EXTINF</code> directive: <code>#EXTINF:&lt;duration&gt; [&lt;attributes&gt;],&lt;title&gt;</code>.
+   * The duration may have decimals, in which case it is rounded to the nearest second.
+   *
+   * @param line an <code>#EXTINF</code> directive.
+   * @return the duration in seconds, <code>-1</code> if the duration is negative, missing, not a number, or too large to be held in milliseconds.
+   */
+  static long parseExtInfDuration(final String line) {
+    // The colon directly follows the directive name: a colon further on is part of the title.
+    if (line.length() <= EXTINF.length() || line.charAt(EXTINF.length()) != ':') {
+      return -1L;
+    }
+
+    int start = EXTINF.length() + 1;
+    while (start < line.length() && Character.isWhitespace(line.charAt(start))) {
+      start++;
+    }
+
+    int end = start;
+    while (end < line.length() && line.charAt(end) != ',' && !Character.isWhitespace(line.charAt(end))) {
+      end++;
+    }
+
+    try {
+      final BigDecimal seconds = new BigDecimal(line.substring(start, end));
+      // Reject a negative duration, and a duration which cannot be held in milliseconds
+      if (seconds.signum() < 0 || seconds.compareTo(MAX_DURATION_SECONDS) > 0) {
+        return -1L;
+      }
+      // Less than half a second rounds to zero.
+      // Answer it here: rounding a duration like 1e-2147483647 takes a huge amount of memory, or fails.
+      if (seconds.compareTo(HALF_A_SECOND) < 0) {
+        return 0L;
+      }
+      return seconds.setScale(0, RoundingMode.HALF_UP).longValue();
+    } catch (NumberFormatException | ArithmeticException e) {
+      return -1L;
+    }
+  }
 
   /**
    * Adds the resources referenced in the specified generic playlist component to the input list.
