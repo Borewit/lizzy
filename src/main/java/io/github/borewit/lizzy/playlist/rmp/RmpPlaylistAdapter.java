@@ -65,20 +65,27 @@ public class RmpPlaylistAdapter implements SpecificPlaylist {
   public Playlist toPlaylist() {
     final Playlist ret = new Playlist();
 
-    String location = rmpPackage.getSERVER().getLOCATION();
-    location = location.replace("%lid", (rmpPackage.getTRACKLIST().getLISTID() == null) ? "" : rmpPackage.getTRACKLIST().getLISTID());
+    final RmpPackage.TRACKLIST trackList = rmpPackage.getTRACKLIST();
+    if (trackList == null) {
+      return ret;
+    }
+
+    // Without server the file name of a track is its location, which is what RmpProvider writes
+    final RmpPackage.SERVER server = rmpPackage.getSERVER();
+    final boolean hasLocation = server != null && server.getLOCATION() != null;
+    String location = hasLocation ? server.getLOCATION() : "%f";
+    // The name of the server is the host of its location
+    final String netName = hasLocation ? server.getNETNAME() : null;
+    location = location.replace("%lid", (trackList.getLISTID() == null) ? "" : trackList.getLISTID());
     location = location.replace("%pid", (rmpPackage.getTARGET() == null) ? "" : rmpPackage.getTARGET());
 
-    for (RmpPackage.TRACKLIST.TRACK track : rmpPackage.getTRACKLIST().getTRACK()) {
+    for (RmpPackage.TRACKLIST.TRACK track : trackList.getTRACK()) {
       String url = location.replace("%fid", (track.getTRACKID() == null) ? "" : track.getTRACKID());
       // AFTER %fid replacement
       url = url.replace("%f", (track.getFILENAME() == null) ? "" : track.getFILENAME());
 
-      if (rmpPackage.getSERVER().getNETNAME() != null) {
-        final StringBuilder sb = new StringBuilder("http://"); // NOPMD Avoid instantiating new objects inside loops
-        sb.append(rmpPackage.getSERVER().getNETNAME());
-        sb.append(url);
-        url = sb.toString();
+      if (netName != null) {
+        url = "http://" + netName + url;
       }
 
       final Media media = new Media(); // NOPMD Avoid instantiating new objects inside loops

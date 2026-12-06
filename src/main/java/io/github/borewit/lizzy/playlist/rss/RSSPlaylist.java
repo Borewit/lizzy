@@ -73,6 +73,11 @@ public class RSSPlaylist extends PlaylistWithTextEncoding {
   public Playlist toPlaylist() {
     final Playlist ret = new Playlist();
 
+    if (rss.getChannel() == null) {
+      // An RSS document without channel has no items
+      return ret;
+    }
+
     for (Item item : rss.getChannel().getItem()) {
       final Enclosure enclosure = item.getEnclosure();
 
