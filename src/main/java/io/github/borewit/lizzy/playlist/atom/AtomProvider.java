@@ -45,6 +45,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.TimeZone;
 
 /**
  * The Atom playlist provider.
@@ -136,14 +137,15 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
 
   private static AtomDateConstruct toAtomDate(Date date) {
     AtomDateConstruct atomDateConstruct = new AtomDateConstruct();
-    GregorianCalendar c = new GregorianCalendar();
+    // In UTC, so the output does not depend on the time zone of the system
+    GregorianCalendar c = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
     c.setTime(date);
     try {
       atomDateConstruct.setValue(DatatypeFactory.newInstance().newXMLGregorianCalendar(c));
     } catch (DatatypeConfigurationException e) {
       throw new RuntimeException(e);
     }
-    return new AtomDateConstruct();
+    return atomDateConstruct;
   }
 
   /**
