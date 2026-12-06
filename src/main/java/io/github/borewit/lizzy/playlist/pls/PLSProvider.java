@@ -52,6 +52,11 @@ import java.util.List;
  * @version $Revision: 91 $
  */
 public class PLSProvider implements SpecificPlaylistProvider {
+
+  /**
+   * The highest entry index accepted: an index creates the entries before it.
+   */
+  static final int MAX_ENTRIES = 1_000_000;
   private final Logger logger = LogManager.getLogger(PLSProvider.class);
 
   public static Charset TextEncoding = StandardCharsets.UTF_8;
@@ -151,63 +156,27 @@ public class PLSProvider implements SpecificPlaylistProvider {
 
           numberOfEntries = tmpValue;
         } else if (key.startsWith("file")) {
-          key = key.substring(4); // Shall not throw IndexOutOfBoundsException.
-          int resourceIndex;
-
-          try {
-            resourceIndex = Integer.parseInt(key) - 1; // May throw NumberFormatException.
-          } catch (NumberFormatException e) {
-            logger.error(e.toString());
+          final Resource resource = resourceAt(ret.getResources(), key.substring(4));
+          if (resource == null) {
             ret = null;
             break;
           }
-
-          // Ensure that the resource list has enough slots.
-          for (int i = ret.getResources().size(); i < (resourceIndex + 1); i++) {
-            ret.getResources().add(new Resource()); // NOPMD Avoid instantiating new objects inside loops
-          }
-
-          final Resource resource = ret.getResources().get(resourceIndex); // Shall not throw ArrayIndexOutOfBoundsException.
           resource.setLocation(value);
         } else if (key.startsWith("title")) {
           // The Title field is optional.
-          key = key.substring(5); // Shall not throw IndexOutOfBoundsException.
-          int resourceIndex;
-
-          try {
-            resourceIndex = Integer.parseInt(key) - 1; // May throw NumberFormatException.
-          } catch (NumberFormatException e) {
-            logger.error(e.toString());
+          final Resource resource = resourceAt(ret.getResources(), key.substring(5));
+          if (resource == null) {
             ret = null;
             break;
           }
-
-          // Ensure that the resource list has enough slots.
-          for (int i = ret.getResources().size(); i < (resourceIndex + 1); i++) {
-            ret.getResources().add(new Resource()); // NOPMD Avoid instantiating new objects inside loops
-          }
-
-          final Resource resource = ret.getResources().get(resourceIndex); // Shall not throw ArrayIndexOutOfBoundsException.
           resource.setName(value);
         } else if (key.startsWith("length")) {
           // The Length field is either the length of the recording in seconds or -1 (unspecified or live stream).
-          key = key.substring(6); // Shall not throw IndexOutOfBoundsException.
-          int resourceIndex;
-
-          try {
-            resourceIndex = Integer.parseInt(key) - 1; // May throw NumberFormatException.
-          } catch (NumberFormatException e) {
-            logger.error(e.toString());
+          final Resource resource = resourceAt(ret.getResources(), key.substring(6));
+          if (resource == null) {
             ret = null;
             break;
           }
-
-          // Ensure that the resource list has enough slots.
-          for (int i = ret.getResources().size(); i < (resourceIndex + 1); i++) {
-            ret.getResources().add(new Resource()); // NOPMD Avoid instantiating new objects inside loops
-          }
-
-          final Resource resource = ret.getResources().get(resourceIndex); // Shall not throw ArrayIndexOutOfBoundsException.
 
           try {
             resource.setLength(Long.parseLong(value)); // May throw NumberFormatException.
@@ -275,5 +244,33 @@ public class PLSProvider implements SpecificPlaylistProvider {
     }
 
     resources.add(resource); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
+  }
+
+  /**
+   * Gives the resource of an entry, adding resources for the entries before it if needed.
+   *
+   * @param resources  the resources of the playlist.
+   * @param entryIndex the index of the entry as text, the first entry has index 1.
+   * @return the resource, <code>null</code> if the index is not a number from 1 to {@link #MAX_ENTRIES}.
+   */
+  private Resource resourceAt(final List<Resource> resources, final String entryIndex) {
+    final int index;
+    try {
+      index = Integer.parseInt(entryIndex.trim());
+    } catch (NumberFormatException e) {
+      logger.error("Invalid PLS entry index: " + entryIndex);
+      return null;
+    }
+
+    if (index < 1 || index > MAX_ENTRIES) {
+      logger.error("PLS entry index out of range: " + index);
+      return null;
+    }
+
+    while (resources.size() < index) {
+      resources.add(new Resource());
+    }
+
+    return resources.get(index - 1);
   }
 }
