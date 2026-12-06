@@ -39,7 +39,7 @@ dependencies {
   testRuntimeOnly 'org.junit.platform:junit-platform-reporting'
 
   // PLIST implementation
-  implementation 'com.googlecode.plist:dd-plist:1.28'
+  implementation 'com.googlecode.plist:dd-plist:1.31'
 
   // Required to read InputStream with BOM-field
   // https://mvnrepository.com/artifact/commons-io/commons-io
@@ -68,14 +68,6 @@ processResources {
 
 tasks.withType(Test).configureEach {
   jvmArgumentProviders.add({ ["-Dlizzy.version=${projectVersion.get()}".toString()] } as CommandLineArgumentProvider)
-}
-
-// Convert legacy dependency to named Java module
-extraJavaModuleInfo {
-  module('com.googlecode.plist:dd-plist', 'dd.plist') {
-    exports('com.dd.plist')
-    requires('java.xml')
-  }
 }
 
 java {
