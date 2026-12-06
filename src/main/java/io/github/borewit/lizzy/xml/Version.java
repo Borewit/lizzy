@@ -24,7 +24,10 @@
  */
 package io.github.borewit.lizzy.xml;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
+import java.util.Properties;
 
 /**
  * A generic version information, composed of a version number, a revision number and a step number.
@@ -40,10 +43,34 @@ public class Version implements Cloneable, Serializable {
   private static final long serialVersionUID = 0L;
 
   /**
-   * The current version of this project.
-   * Defaults to "0.0.0".
+   * The current version of this project, as set by the build.
+   * Defaults to "0.0.0" if the version is not available.
    */
-  public static Version CURRENT = new Version();
+  public static Version CURRENT = readCurrentVersion();
+
+  /**
+   * Reads the version of this project from the <code>version.properties</code> resource, which is filled in by the build.
+   *
+   * @return the version of this project, "0.0.0" if it cannot be read.
+   */
+  private static Version readCurrentVersion() {
+    try (InputStream in = Version.class.getResourceAsStream("version.properties")) {
+      if (in != null) {
+        final Properties properties = new Properties();
+        properties.load(in);
+        String version = properties.getProperty("version", "");
+        // Drop a qualifier, like in "4.2.0-SNAPSHOT"
+        final int qualifier = version.indexOf('-');
+        if (qualifier >= 0) {
+          version = version.substring(0, qualifier);
+        }
+        return valueOf(version);
+      }
+    } catch (IOException | RuntimeException e) {
+      // Fall through to the default
+    }
+    return new Version();
+  }
 
   /**
    * Builds a version information from the specified string.
