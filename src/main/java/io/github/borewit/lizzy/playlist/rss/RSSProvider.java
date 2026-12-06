@@ -29,6 +29,7 @@ import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.internal.ProjectInfo;
 import io.github.borewit.lizzy.xml.Version;
 import io.github.borewit.lizzy.playlist.xml.rss20.Channel;
 import io.github.borewit.lizzy.playlist.xml.rss20.Enclosure;
@@ -106,9 +107,8 @@ public class RSSProvider extends JaxbPlaylistProvider<Rss> {
 
     channel.setTitle("Lizzy v" + Version.CURRENT + " RSS playlist");
     channel.setDescription("A list of media contents");
-    channel.setLink("http://sourceforge.net/projects/lizzy/"); // May throw URISyntaxException.
+    channel.setLink(ProjectInfo.URL); // A link is required
     channel.setLanguage("en");
-    channel.setCopyright("Copyright (c) 2008-2009, Christophe Delory");
     final String rfc822date = RFC822.toString(new Date());
     channel.setPubDate(rfc822date);
     channel.setLastBuildDate(rfc822date);

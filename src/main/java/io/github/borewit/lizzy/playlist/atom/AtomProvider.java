@@ -29,6 +29,7 @@ import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.internal.ProjectInfo;
 import io.github.borewit.lizzy.xml.Version;
 import io.github.borewit.lizzy.playlist.xml.atom.*;
 import jakarta.xml.bind.JAXBElement;
@@ -114,7 +115,7 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
     final Generator generator = new Generator();
     generator.setContent("Lizzy");
     generator.setVersion(Version.CURRENT.toString());
-    generator.setUri("http://sourceforge.net/projects/lizzy/");
+    generator.setUri(ProjectInfo.URL);
     feed.setGenerator(generator);
 
 

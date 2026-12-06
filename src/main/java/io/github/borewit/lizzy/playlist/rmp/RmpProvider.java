@@ -29,6 +29,7 @@ import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.internal.ProjectInfo;
 import io.github.borewit.lizzy.xml.Version;
 import io.github.borewit.lizzy.playlist.xml.rmp.RmpPackage;
 import jakarta.xml.bind.JAXBElement;
@@ -108,11 +109,9 @@ public class RmpProvider extends JaxbPlaylistProvider<RmpPackage> {
     rmpPackage.setTRACKLIST(tracklist);
 
     final RmpPackage.PROVIDER provider = new RmpPackage.PROVIDER();
-    provider.setAUTHOR("Christophe Delory");
+    // The software which generated the playlist: it is not the author, nor the copyright holder, of the playlist
     provider.setNAME("Lizzy v" + Version.CURRENT);
-    provider.setURL("http://sourceforge.net/projects/lizzy/");
-    provider.setCOPYRIGHT("Copyright (c) 2008-2009, Christophe Delory");
-    provider.setCONTACT("cdelory@users.sourceforge.net");
+    provider.setURL(ProjectInfo.URL);
     rmpPackage.setPROVIDER(provider);
 
     // TODO setSignature()?
