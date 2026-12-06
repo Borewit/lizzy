@@ -47,12 +47,12 @@ dependencies {
 
   // Testing: Used to load MIME-types from JSON
   // https://mvnrepository.com/artifact/com.fasterxml.jackson.core/jackson-annotations
-  implementation 'com.fasterxml.jackson.core:jackson-annotations:2.19.0'
+  implementation 'com.fasterxml.jackson.core:jackson-annotations:2.23'
 
   // Runtime: Used for JSPF playlists (de)serializiation
   // Testing: Used to load MIME-types from JSON
   // https://mvnrepository.com/artifact/com.fasterxml.jackson.core/jackson-databind
-  implementation 'com.fasterxml.jackson.core:jackson-databind:2.19.0'
+  implementation 'com.fasterxml.jackson.core:jackson-databind:2.23.0'
 }
 
 // Make the version available to the library at run time, and to the tests to verify it.
