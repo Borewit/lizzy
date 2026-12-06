@@ -81,7 +81,13 @@ public class M3uTextEncodingTests {
     if (byteOrderMark) {
       text = text.substring(1);
     }
-    assertEquals(expectedLocations, Arrays.asList(text.split("\\R")), "Locations written");
+    final List<String> expectedLines = Arrays.asList(
+      "#EXTM3U",
+      "#EXTINF:111,Sample artist name - Sample track title",
+      expectedLocations.get(0),
+      "#EXTINF:222,Special characters",
+      expectedLocations.get(1));
+    assertEquals(expectedLines, Arrays.asList(text.split("\\R")), "Lines written");
   }
 
   @Test

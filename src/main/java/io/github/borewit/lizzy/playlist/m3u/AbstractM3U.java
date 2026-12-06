@@ -148,7 +148,8 @@ abstract class AbstractM3U implements SpecificPlaylist {
         continue;
       }
 
-      if (_extensionM3U) {
+      // An entry of which neither the title nor the length is known, has no directive
+      if (_extensionM3U && (resource.getName() != null || resource.getLength() >= 0L)) {
         sb.append("#EXTINF:").append(resource.getLength()).append(',');
         sb.append(resource.getName() == null ? resource.getLocation() : resource.getName());
         sb.append(lineSeparator);
@@ -234,6 +235,8 @@ abstract class AbstractM3U implements SpecificPlaylist {
 
   /**
    * Specifies if the marshalled playlist must have the Extension M3U format or not.
+   * An Extension M3U starts with the <code>#EXTM3U</code> header,
+   * and has an <code>#EXTINF</code> directive for each entry of which the title or the length is known.
    *
    * @param extensionM3U <code>true</code> if the marshalled playlist must be an Extension M3U, <code>false</code> otherwise.
    * @see #isExtensionM3U
@@ -244,7 +247,7 @@ abstract class AbstractM3U implements SpecificPlaylist {
 
   /**
    * Specifies if the marshalled playlist must have the Extension M3U format or not.
-   * Defaults to <code>false</code>.
+   * Defaults to <code>false</code>, and is <code>true</code> for a playlist which was read as an Extension M3U.
    *
    * @return <code>true</code> if the marshalled playlist must be an Extension M3U, <code>false</code> otherwise.
    * @see #setExtensionM3U

@@ -55,6 +55,8 @@ import static io.github.borewit.lizzy.playlist.AbstractPlaylistProvider.wrapInBo
  */
 abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
 
+  private static final String EXTM3U = "#EXTM3U";
+
   private static final String EXTINF = "#EXTINF";
 
   /**
@@ -69,6 +71,7 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
    * The text encoding is taken from the byte order mark, if there is one.
    * Otherwise the playlist is read as UTF-8 if it holds non-ASCII characters and is valid UTF-8,
    * and with the default text encoding if not.
+   * The playlist is an Extension M3U if it holds the <code>#EXTM3U</code> header, or an <code>#EXTINF</code> directive.
    *
    * @param m3uPlaylist     the playlist to fill.
    * @param inputStream     the stream to read from.
@@ -120,10 +123,15 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
         if ((firstChar == '<') || (firstChar == '[')) {
           throw new IllegalArgumentException("Doesn't seem to be a M3U playlist (and related ones)");
         } else if (firstChar == '#') {
-          if (line.toUpperCase(Locale.ENGLISH).startsWith(EXTINF)) {
+          final String directive = line.toUpperCase(Locale.ROOT);
+          if (isDirective(directive, EXTINF)) {
             final int titleIndex = indexOfExtInfTitle(line);
             songName = titleIndex < 0 ? null : line.substring(titleIndex);
             songLength = parseExtInfDuration(line);
+            // Some playlists have no header
+            m3uPlaylist.setExtensionM3U(true);
+          } else if (isDirective(directive, EXTM3U)) {
+            m3uPlaylist.setExtensionM3U(true);
           }
           // Otherwise ignore the comment.
           // In particular VLC directives "EXTVLCOPT:<param>=<value>" are ignored.
@@ -144,6 +152,24 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     }
 
     return m3uPlaylist;
+  }
+
+  /**
+   * Tests if a line is the given directive, and not a longer directive or a comment starting with the same text.
+   *
+   * @param line      a line, in upper case.
+   * @param directive the name of the directive, like <code>#EXTINF</code>.
+   * @return <code>true</code> if the line is the directive, with or without a value.
+   */
+  static boolean isDirective(final String line, final String directive) {
+    if (!line.startsWith(directive)) {
+      return false;
+    }
+    if (line.length() == directive.length()) {
+      return true;
+    }
+    final char next = line.charAt(directive.length());
+    return next == ':' || next == ',' || Character.isWhitespace(next);
   }
 
   /**
