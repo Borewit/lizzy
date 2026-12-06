@@ -79,13 +79,6 @@ java {
   withJavadocJar()
 }
 
-def generated_dir = "build/generated/sources/xjc/java"
-sourceSets {
-  main {
-    java.srcDirs += generated_dir
-  }
-}
-
 group = 'io.github.borewit'
 version = '4.1.2'
 description = 'Lizzy'
@@ -170,30 +163,47 @@ task checkJavaSources(type: SourceTask) {
 // Prevent generated Java sources from being checkstyled
 tasks.checkstyleMain.source = fileTree(dir: 'src/main/java').include('**/*.java')
 
-// JAXB XJC generation tasks
-def addXjcTask(taskName, schema, binding, dest) {
-  file(dest).mkdirs()
+// JAXB XJC generation tasks: one per schema, each with its own output directory,
+// so a task only runs again when its schema or binding file has changed.
+def xjcSchemas = [
+  asx : 'asx/asx-3.0.xsd',
+  atom: 'atom/atom.xsd',
+  b4s : 'b4s/b4s.xsd',
+  rmp : 'rmp/rmp.xsd',
+  rss : 'rss/rss-2.0.xsd',
+  smil: 'smil20/smil20.xsd',
+  xspf: 'xspf/xspf-1_0.2.xsd'
+]
 
-  tasks.create(name: taskName, type: JavaExec) {
+def xjcTasks = xjcSchemas.collect { name, schema ->
+  tasks.register("xjc-$name", JavaExec) {
+    def schemaFile = layout.projectDirectory.file("src/main/schema/$schema").asFile
+    def bindingFile = new File(schemaFile.parentFile, 'binding.xjb')
+    def outputDir = layout.buildDirectory.dir("generated/sources/xjc/$name")
+
     group = 'xjc'
-    classpath configurations.jaxb
+    description = "Generates the JAXB classes from $schema"
+    // A schema may include other files of its directory
+    inputs.dir(schemaFile.parentFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(outputDir)
+    classpath = configurations.jaxb
     mainClass = 'com.sun.tools.xjc.XJCFacade'
-    args "-extension", schema, "-b", binding, "-d", dest, "-no-header"
-    tasks.findByName('build').mustRunAfter 'clean'
+    args '-extension', schemaFile, '-b', bindingFile, '-d', outputDir.get().asFile, '-no-header'
+
+    doFirst {
+      // XJC requires an existing output directory, and does not remove classes which are no longer generated
+      def dir = outputDir.get().asFile
+      project.delete(dir)
+      dir.mkdirs()
+    }
   }
 }
 
-addXjcTask("xjc-asx", "src/main/schema/asx/asx-3.0.xsd", "src/main/schema/asx/binding.xjb", "$generated_dir")
-addXjcTask("xjc-atom", "src/main/schema/atom/atom.xsd", "src/main/schema/atom/binding.xjb", "$generated_dir")
-addXjcTask("xjc-b4s", "src/main/schema/b4s/b4s.xsd", "src/main/schema/b4s/binding.xjb", "$generated_dir")
-addXjcTask("xjc-rmp", "src/main/schema/rmp/rmp.xsd", "src/main/schema/rmp/binding.xjb", "$generated_dir")
-addXjcTask("xjc-rss", "src/main/schema/rss/rss-2.0.xsd", "src/main/schema/rss/binding.xjb", "$generated_dir")
-addXjcTask("xjc-smil", "src/main/schema/smil20/smil20.xsd", "src/main/schema/smil20/binding.xjb", "$generated_dir")
-addXjcTask("xjc-xspf", "src/main/schema/xspf/xspf-1_0.2.xsd", "src/main/schema/xspf/binding.xjb", "$generated_dir")
+// Compiling, the sources JAR and the Javadoc depend on the generated classes
+xjcTasks.each { sourceSets.main.java.srcDir(it) }
 
-task xjc {
+tasks.register('xjc') {
   group = 'xjc'
-  dependsOn 'xjc-asx', 'xjc-atom', 'xjc-b4s', 'xjc-rmp', 'xjc-rss', 'xjc-smil', 'xjc-xspf'
+  description = 'Generates the JAXB classes of all schemas'
+  dependsOn xjcTasks
 }
-
-tasks.compileJava.dependsOn(tasks.xjc)
