@@ -55,6 +55,21 @@ dependencies {
   implementation 'com.fasterxml.jackson.core:jackson-databind:2.19.0'
 }
 
+// Make the version available to the library at run time, and to the tests to verify it.
+// The version is set further down, so it is read when the tasks run.
+def projectVersion = providers.provider { project.version.toString() }
+
+processResources {
+  inputs.property('version', projectVersion)
+  filesMatching('**/version.properties') {
+    expand(version: projectVersion.get())
+  }
+}
+
+tasks.withType(Test).configureEach {
+  jvmArgumentProviders.add({ ["-Dlizzy.version=${projectVersion.get()}".toString()] } as CommandLineArgumentProvider)
+}
+
 // Convert legacy dependency to named Java module
 extraJavaModuleInfo {
   module('com.googlecode.plist:dd-plist', 'dd.plist') {
