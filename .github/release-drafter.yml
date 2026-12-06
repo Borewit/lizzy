@@ -24,6 +24,7 @@ categories:
       - dependencies
 exclude-labels:
   - DevOps
+  - dev-dependencies
   - internal
   - documentation
 exclude-contributors:
