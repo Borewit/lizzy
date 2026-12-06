@@ -39,6 +39,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The Media Player Classic Playlist (MPCPL) provider.
@@ -126,7 +127,7 @@ public class MPCPLProvider implements SpecificPlaylistProvider {
           break;
         }
 
-        final String key = line.substring(0, idx).trim().toLowerCase(); // Shall not throw IndexOutOfBoundsException.
+        final String key = line.substring(0, idx).trim().toLowerCase(Locale.ROOT); // Shall not throw IndexOutOfBoundsException.
         final String value = line.substring(idx + 1).trim(); // Shall not throw IndexOutOfBoundsException.
 
         final int entryIndex;

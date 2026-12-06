@@ -38,6 +38,7 @@ import javax.xml.stream.util.StreamReaderDelegate;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * The Windows Media ASX playlist XML format.
@@ -173,7 +174,7 @@ public class AsxProvider extends JaxbPlaylistProvider<Asx> {
           addToPlaylist(repeat, media);
         } else {
           boolean isPlaylist = false;
-          final String path = media.getSource().toString().toLowerCase();
+          final String path = media.getSource().toString().toLowerCase(Locale.ROOT);
 
           for (ContentType type : FILETYPES) {
             for (String extension : type.getExtensions()) {
@@ -225,12 +226,12 @@ public class AsxProvider extends JaxbPlaylistProvider<Asx> {
 
     @Override
     public String getAttributeLocalName(int index) {
-      return super.getAttributeLocalName(index).toUpperCase();
+      return super.getAttributeLocalName(index).toUpperCase(Locale.ROOT);
     }
 
     @Override
     public String getLocalName() {
-      return super.getLocalName().toUpperCase();
+      return super.getLocalName().toUpperCase(Locale.ROOT);
     }
   }
 }
