@@ -31,10 +31,14 @@ import org.apache.commons.io.input.BOMInputStream;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 
@@ -57,17 +61,39 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
 
   private static final BigDecimal HALF_A_SECOND = new BigDecimal("0.5");
 
-  protected SpecificPlaylist readPlaylist(final AbstractM3U m3uPlaylist, final InputStream inputStream, Charset encoding) throws IOException {
+  /**
+   * Reads a playlist.
+   * The text encoding is taken from the byte order mark, if there is one.
+   * Otherwise the playlist is read as UTF-8 if it holds non-ASCII characters and is valid UTF-8,
+   * and with the default text encoding if not.
+   *
+   * @param m3uPlaylist     the playlist to fill.
+   * @param inputStream     the stream to read from.
+   * @param defaultEncoding the default text encoding of the playlist type.
+   * @return the playlist read.
+   * @throws IOException if any I/O error occurs.
+   */
+  protected SpecificPlaylist readPlaylist(final AbstractM3U m3uPlaylist, final InputStream inputStream, final Charset defaultEncoding) throws IOException {
 
-    BOMInputStream bomInputStream = wrapInBomStream(inputStream);
+    final BOMInputStream bomInputStream = wrapInBomStream(inputStream);
+    final boolean hasBom = bomInputStream.hasBOM();
+    final ByteOrderMark bom = bomInputStream.getBOM();
+    final byte[] content = bomInputStream.readAllBytes();
 
-    if (bomInputStream.hasBOM()) {
-      ByteOrderMark bom = bomInputStream.getBOM();
+    final Charset encoding;
+    if (hasBom) {
       encoding = Charset.forName(bom.getCharsetName());
+    } else if (isNonAsciiUtf8(content)) {
+      encoding = StandardCharsets.UTF_8;
+    } else {
+      encoding = defaultEncoding;
     }
-    final BufferedReader reader = new BufferedReader(new InputStreamReader(bomInputStream, encoding)); // Throws NullPointerException if in is null. May throw UnsupportedEncodingException, IOException.
+
+    final BufferedReader reader = new BufferedReader(new StringReader(new String(content, encoding)));
 
     m3uPlaylist.setProvider(this);
+    m3uPlaylist.setTextEncoding(encoding);
+    m3uPlaylist.setByteOrderMark(hasBom);
 
     String line;
     String songName = null;
@@ -187,6 +213,35 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
    * @param resources the resulting list of resources. Shall not be <code>null</code>.
    * @param component the generic playlist component to handle. Shall not be <code>null</code>.
    */
+  /**
+   * Tests if the given content holds at least one non-ASCII character, and is valid UTF-8.
+   * Text in a single byte encoding, like ISO-8859-1, with non-ASCII characters is almost never valid UTF-8.
+   *
+   * @param content the content to test.
+   * @return <code>true</code> if the content shall be read as UTF-8.
+   */
+  private static boolean isNonAsciiUtf8(final byte[] content) {
+    boolean ascii = true;
+    for (byte b : content) {
+      if (b < 0) {
+        ascii = false;
+        break;
+      }
+    }
+    if (ascii) {
+      return false;
+    }
+    try {
+      StandardCharsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(content));
+      return true;
+    } catch (CharacterCodingException e) {
+      return false;
+    }
+  }
+
   protected void addToPlaylist(final List<Resource> resources, final AbstractPlaylistComponent component) {
     if (component instanceof Sequence) {
       final Sequence seq = (Sequence) component;

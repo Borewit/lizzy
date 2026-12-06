@@ -27,13 +27,14 @@ package io.github.borewit.lizzy.playlist.m3u;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * A M3U, M4U, or Real Audio Metadata playlist.
@@ -57,6 +58,23 @@ abstract class AbstractM3U implements SpecificPlaylist {
    */
   private boolean _extensionM3U = false;
 
+  /**
+   * The text encoding of this playlist, <code>null</code> to use the default text encoding of the playlist type.
+   */
+  private Charset _textEncoding = null;
+
+  /**
+   * <code>true</code> if the marshalled playlist starts with a byte order mark.
+   */
+  private boolean _byteOrderMark = false;
+
+  /**
+   * <code>true</code> to marshal the playlist as UTF-8, if it cannot be represented in its text encoding.
+   */
+  private boolean _utf8Fallback = false;
+
+  private static final char BYTE_ORDER_MARK = '\uFEFF';
+
   public void setProvider(final SpecificPlaylistProvider provider) {
     _provider = provider;
   }
@@ -66,34 +84,133 @@ abstract class AbstractM3U implements SpecificPlaylist {
     return _provider;
   }
 
-  protected void writeTo(final OutputStream out, final Charset encoding) throws IOException {
-    final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, encoding)); // Throws NullPointerException if out is null. May throw UnsupportedEncodingException.
+  /**
+   * Writes this playlist.
+   * Resources without a location are left out.
+   * Nothing is written if the playlist cannot be encoded.
+   *
+   * @param out             the output stream to write to.
+   * @param defaultEncoding the text encoding to use if none has been set on this playlist.
+   * @throws UnmappableTextException if an entry cannot be represented in the text encoding, and the UTF-8 fallback is not enabled,
+   *                                 or if an entry cannot be represented in UTF-8 either, like an unpaired surrogate.
+   * @throws IOException             if any I/O error occurs.
+   */
+  protected void writeTo(final OutputStream out, final Charset defaultEncoding) throws IOException {
+    Charset encoding = _textEncoding == null ? defaultEncoding : _textEncoding;
+
+    String text = serialize(encoding);
+    String unmappable = findUnmappableText(text, encoding);
+    if (unmappable != null && _utf8Fallback && !isUnicode(encoding)) {
+      // Text like an unpaired surrogate cannot be represented in UTF-8 either
+      final String utf8Text = serialize(StandardCharsets.UTF_8, true);
+      unmappable = findUnmappableText(utf8Text, StandardCharsets.UTF_8);
+      if (unmappable == null) {
+        encoding = StandardCharsets.UTF_8;
+        text = utf8Text;
+        _textEncoding = encoding;
+        _byteOrderMark = true;
+      }
+    }
+    if (unmappable != null) {
+      throw new UnmappableTextException(unmappable, encoding);
+    }
+
+    out.write(text.getBytes(withoutOwnByteOrderMark(encoding))); // Throws NullPointerException if out is null. May throw IOException.
+    out.flush(); // May throw IOException.
+  }
+
+  private String serialize(final Charset encoding) {
+    return serialize(encoding, _byteOrderMark);
+  }
+
+  /**
+   * Builds the text of this playlist.
+   *
+   * @param encoding      the text encoding the text will be written in.
+   * @param byteOrderMark whether to start with a byte order mark, if the text encoding is a Unicode encoding.
+   * @return the text of this playlist.
+   */
+  private String serialize(final Charset encoding, final boolean byteOrderMark) {
+    final String lineSeparator = System.lineSeparator();
+    final StringBuilder sb = new StringBuilder();
+
+    if (byteOrderMark && isUnicode(encoding)) {
+      sb.append(BYTE_ORDER_MARK);
+    }
 
     if (_extensionM3U) {
-      writer.write("#EXTM3U"); // May throw IOException.
-      writer.newLine(); // May throw IOException.
+      sb.append("#EXTM3U").append(lineSeparator);
     }
 
     for (Resource resource : _resources) {
-      if (_extensionM3U) {
-        writer.write("#EXTINF:"); // May throw IOException.
-        writer.write(Long.toString(resource.getLength())); // May throw IOException.
-        writer.write(","); // May throw IOException.
-
-        if (resource.getName() == null) {
-          writer.write(resource.getLocation()); // May throw NullPointerException, IOException.
-        } else {
-          writer.write(resource.getName()); // May throw IOException.
-        }
-
-        writer.newLine(); // May throw IOException.
+      if (resource.getLocation() == null) {
+        // A resource without location is not an entry: it is left out, like in toPlaylist()
+        continue;
       }
 
-      writer.write(resource.getLocation()); // May throw NullPointerException, IOException.
-      writer.newLine(); // May throw IOException.
+      if (_extensionM3U) {
+        sb.append("#EXTINF:").append(resource.getLength()).append(',');
+        sb.append(resource.getName() == null ? resource.getLocation() : resource.getName());
+        sb.append(lineSeparator);
+      }
+
+      sb.append(resource.getLocation()).append(lineSeparator);
     }
 
-    writer.flush(); // May throw IOException.
+    return sb.toString();
+  }
+
+  /**
+   * Searches for the first text of this playlist which cannot be represented in the given text encoding.
+   *
+   * @param text     the complete text of this playlist, as it will be written.
+   * @param encoding a text encoding.
+   * @return the text which cannot be encoded, <code>null</code> if everything can be encoded.
+   */
+  private String findUnmappableText(final String text, final Charset encoding) {
+    final CharsetEncoder encoder = withoutOwnByteOrderMark(encoding).newEncoder();
+
+    for (Resource resource : _resources) {
+      if (resource.getLocation() == null) {
+        continue;
+      }
+      if (!encoder.canEncode(resource.getLocation())) {
+        return resource.getLocation();
+      }
+      if (_extensionM3U && resource.getName() != null && !encoder.canEncode(resource.getName())) {
+        return resource.getName();
+      }
+    }
+
+    // The text encoding may not be able to represent the playlist syntax itself, like the line separator
+    return encoder.canEncode(text) ? null : text;
+  }
+
+  private static boolean isUnicode(final Charset encoding) {
+    return encoding.name().toUpperCase(Locale.ROOT).contains("UTF-");
+  }
+
+  /**
+   * Some Unicode encoders write a byte order mark themselves.
+   * These are replaced with the encoding which writes the same bytes without it,
+   * so the byte order mark is only written when asked for, and only once.
+   *
+   * @param encoding a text encoding.
+   * @return the text encoding to encode with.
+   */
+  private static Charset withoutOwnByteOrderMark(final Charset encoding) {
+    switch (encoding.name().toUpperCase(Locale.ROOT)) {
+      case "UTF-16":
+        return StandardCharsets.UTF_16BE;
+      case "X-UTF-16LE-BOM":
+        return StandardCharsets.UTF_16LE;
+      case "X-UTF-32BE-BOM":
+        return Charset.forName("UTF-32BE");
+      case "X-UTF-32LE-BOM":
+        return Charset.forName("UTF-32LE");
+      default:
+        return encoding;
+    }
   }
 
   @Override
@@ -134,6 +251,76 @@ abstract class AbstractM3U implements SpecificPlaylist {
    */
   public boolean isExtensionM3U() {
     return _extensionM3U;
+  }
+
+  /**
+   * Returns the text encoding of this playlist.
+   * A playlist which has been read, has the text encoding it has been read with.
+   *
+   * @return a text encoding, <code>null</code> if the default text encoding of the playlist type is used.
+   * @see #setTextEncoding
+   */
+  public Charset getTextEncoding() {
+    return _textEncoding;
+  }
+
+  /**
+   * Specifies the text encoding the playlist is marshalled with.
+   *
+   * @param textEncoding a text encoding, <code>null</code> to use the default text encoding of the playlist type.
+   * @throws IllegalArgumentException if the text encoding can only be used for reading, like <code>ISO-2022-CN</code>.
+   * @see #getTextEncoding
+   */
+  public void setTextEncoding(final Charset textEncoding) {
+    if (textEncoding != null && !textEncoding.canEncode()) {
+      throw new IllegalArgumentException("Text encoding " + textEncoding.name() + " cannot be used for writing");
+    }
+    _textEncoding = textEncoding;
+  }
+
+  /**
+   * Specifies if the marshalled playlist starts with a byte order mark.
+   * Only applies to the Unicode text encodings.
+   *
+   * @param byteOrderMark <code>true</code> to start the marshalled playlist with a byte order mark.
+   * @see #hasByteOrderMark
+   */
+  public void setByteOrderMark(final boolean byteOrderMark) {
+    _byteOrderMark = byteOrderMark;
+  }
+
+  /**
+   * Specifies if the marshalled playlist starts with a byte order mark.
+   * Defaults to <code>false</code>, a playlist which has been read with a byte order mark, keeps it.
+   *
+   * @return <code>true</code> if the marshalled playlist starts with a byte order mark.
+   * @see #setByteOrderMark
+   */
+  public boolean hasByteOrderMark() {
+    return _byteOrderMark;
+  }
+
+  /**
+   * Specifies what to do when the playlist cannot be represented in its text encoding.
+   *
+   * @param utf8Fallback <code>true</code> to marshal the playlist as UTF-8 with a byte order mark in that case,
+   *                     <code>false</code> to fail with an {@link UnmappableTextException}.
+   * @see #isUtf8Fallback
+   */
+  public void setUtf8Fallback(final boolean utf8Fallback) {
+    _utf8Fallback = utf8Fallback;
+  }
+
+  /**
+   * Specifies what to do when the playlist cannot be represented in its text encoding.
+   * Defaults to <code>false</code>.
+   *
+   * @return <code>true</code> if the playlist is marshalled as UTF-8 with a byte order mark in that case,
+   * <code>false</code> if marshalling fails with an {@link UnmappableTextException}.
+   * @see #setUtf8Fallback
+   */
+  public boolean isUtf8Fallback() {
+    return _utf8Fallback;
   }
 
   /**
