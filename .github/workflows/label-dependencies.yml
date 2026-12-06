@@ -1,0 +1,52 @@
+name: Label dependency updates
+
+# Dependabot labels every update with `dependencies`.
+# An update which does not change what the published library depends on at run time,
+# like a test library, a build tool or a GitHub Action, is labelled `dev-dependencies` instead.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Classify the updated dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Dependabot lists the updated dependencies in its commit message
+          names=$(git log -1 --format=%B | sed -n 's/^- dependency-name: *//p')
+          if [ -z "$names" ]; then
+            echo "No updated dependencies found in the commit message, labels are left as they are"
+            exit 0
+          fi
+
+          # Declarations of the Gradle configurations which end up in the published library
+          runtime=$(grep -E '^[[:space:]]*(api|implementation|runtimeOnly|compileOnlyApi)[[:space:](]' build.gradle || true)
+
+          label=dev-dependencies
+          while IFS= read -r name; do
+            if printf '%s\n' "$runtime" | grep -qF -- "$name:"; then
+              echo "$name: run-time dependency"
+              label=dependencies
+            else
+              echo "$name: not a run-time dependency"
+            fi
+          done <<< "$names"
+
+          if [ "$label" = dev-dependencies ]; then
+            gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label dev-dependencies --remove-label dependencies
+          else
+            gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label dependencies --remove-label dev-dependencies
+          fi
