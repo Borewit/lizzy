@@ -179,6 +179,14 @@ def xjcSchemas = [
   xspf: 'xspf/xspf-1_0.2.xsd'
 ]
 
+// Gives the XJC tasks file operations which do not need the project when a task runs
+interface FileOperations {
+  @javax.inject.Inject
+  FileSystemOperations getFs()
+}
+
+def fileOperations = objects.newInstance(FileOperations)
+
 def xjcTasks = xjcSchemas.collect { name, schema ->
   tasks.register("xjc-$name", JavaExec) {
     def schemaFile = layout.projectDirectory.file("src/main/schema/$schema").asFile
@@ -196,8 +204,9 @@ def xjcTasks = xjcSchemas.collect { name, schema ->
 
     doFirst {
       // XJC requires an existing output directory, and does not remove classes which are no longer generated
+      // Fails if the directory cannot be emptied: stale classes left behind would be compiled
       def dir = outputDir.get().asFile
-      project.delete(dir)
+      fileOperations.fs.delete { delete dir }
       dir.mkdirs()
     }
   }

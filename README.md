@@ -95,7 +95,7 @@ public class ReadPlaylistExample {
 
 In order to build Lizzy from the sources, you first have to download and install the following tools:
 
-1. Install a Java JDK, version 17 to 21. The Gradle version used by the build does not run on later versions. The library itself is compiled for Java 9, and needs Java 11 or later to run, because of its JAXB dependency.
+1. Install a Java JDK, version 17 or later. The library itself is compiled for Java 9, and needs Java 11 or later to run, because of its JAXB dependency.
 1. Install [Gradle](https://gradle.org/)
 1. You may have to set `JAVA_HOME` and directory `bin` folder of the Maven installation to
    your [PATH System variable](https://en.wikipedia.org/wiki/PATH_(variable)).

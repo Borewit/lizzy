@@ -89,7 +89,7 @@ public class Playlist {
   /**
    * The normalization process.
    */
-  private static class Normalization extends BasePlaylistVisitor {
+  private static final class Normalization extends BasePlaylistVisitor {
     private final Logger logger = LogManager.getLogger(Normalization.class);
 
     @Override
