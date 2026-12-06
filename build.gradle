@@ -23,7 +23,7 @@ dependencies {
 
   // Logging API only: the application using Lizzy chooses the logging implementation
   // https://mvnrepository.com/artifact/org.apache.logging.log4j/log4j-api
-  implementation 'org.apache.logging.log4j:log4j-api:2.23.1'
+  implementation 'org.apache.logging.log4j:log4j-api:2.26.1'
   // Logging implementation used while running the tests
   testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.26.1'
 
@@ -68,6 +68,13 @@ processResources {
 
 tasks.withType(Test).configureEach {
   jvmArgumentProviders.add({ ["-Dlizzy.version=${projectVersion.get()}".toString()] } as CommandLineArgumentProvider)
+}
+
+// Give dependencies without module information a Java module name
+extraJavaModuleInfo {
+  // Annotation libraries which log4j-api brings on the compile classpath: they are not Java modules
+  automaticModule('org.osgi:org.osgi.resource', 'org.osgi.resource')
+  automaticModule('org.osgi:org.osgi.service.serviceloader', 'org.osgi.service.serviceloader')
 }
 
 java {
