@@ -23,7 +23,7 @@ dependencies {
 
   // Logging API only: the application using Lizzy chooses the logging implementation
   // https://mvnrepository.com/artifact/org.apache.logging.log4j/log4j-api
-  implementation 'org.apache.logging.log4j:log4j-api:2.23.1'
+  implementation 'org.apache.logging.log4j:log4j-api:2.26.1'
   // Logging implementation used while running the tests
   testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.26.1'
 
