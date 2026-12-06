@@ -32,6 +32,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.ByteBuffer;
@@ -75,7 +76,13 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
    */
   protected SpecificPlaylist readPlaylist(final AbstractM3U m3uPlaylist, final InputStream inputStream, final Charset defaultEncoding) throws IOException {
 
-    final BOMInputStream bomInputStream = wrapInBomStream(inputStream);
+    final BOMInputStream bomInputStream;
+    try {
+      bomInputStream = wrapInBomStream(inputStream);
+    } catch (UncheckedIOException e) {
+      // Reading the first bytes of the playlist failed
+      throw e.getCause();
+    }
     final boolean hasBom = bomInputStream.hasBOM();
     final ByteOrderMark bom = bomInputStream.getBOM();
     final byte[] content = bomInputStream.readAllBytes();

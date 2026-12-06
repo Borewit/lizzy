@@ -242,6 +242,20 @@ public class M3uTextEncodingTests {
     assertNull(m3u.getTextEncoding(), "Text encoding");
   }
 
+  @Test
+  @DisplayName("A failure reading the first bytes of a playlist is an IOException")
+  public void failToReadFirstBytes() {
+    final IOException failure = new IOException("Cannot read");
+    final InputStream failing = new InputStream() {
+      @Override
+      public int read() throws IOException {
+        throw failure;
+      }
+    };
+
+    assertSame(failure, assertThrows(IOException.class, () -> new M3UProvider().readFrom(failing)));
+  }
+
   private static M3U read(final M3UProvider provider, final byte[] content) throws IOException {
     try (InputStream in = new ByteArrayInputStream(content)) {
       return (M3U) provider.readFrom(in);
