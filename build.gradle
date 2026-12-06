@@ -86,7 +86,6 @@ java {
 group = 'io.github.borewit'
 version = '4.1.2'
 description = 'Lizzy'
-java.sourceCompatibility = JavaVersion.VERSION_1_9
 
 publishing {
   publications {
@@ -145,6 +144,15 @@ publishing {
 signing {
   useGpgCmd()
   sign publishing.publications.mavenJava
+}
+
+// The Java version the classes of Lizzy are compiled for.
+// This is not the lowest Java version Lizzy runs on: the JAXB 4 dependencies require Java 11.
+def javaRelease = 9
+
+// Compile against the API of that Java version, whatever JDK runs the build
+tasks.named('compileJava', JavaCompile) {
+  options.release = javaRelease
 }
 
 tasks.withType(Test).configureEach {
