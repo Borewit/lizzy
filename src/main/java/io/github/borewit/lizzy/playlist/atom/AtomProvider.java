@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.atom;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.xml.Version;
 import io.github.borewit.lizzy.playlist.xml.atom.*;
 import jakarta.xml.bind.JAXBElement;
@@ -116,7 +118,7 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
     feed.setGenerator(generator);
 
 
-    addToPlaylist(feed, playlist.getRootSequence()); // May throw Exception
+    PlaylistFlattener.forEachContent(playlist, "Atom", content -> addToPlaylist(feed, content));
 
     return new AtomPlaylist(this, feed);
   }
@@ -144,97 +146,67 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
   }
 
   /**
-   * Adds the specified generic playlist component, and all its childs if any, to the input Atom feed.
+   * Adds one entry for the specified content to the input Atom feed.
    *
    * @param feed      the parent Atom feed. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
    * @throws NullPointerException if <code>feed</code> is <code>null</code>.
-   * @throws NullPointerException if <code>component</code> is <code>null</code>.
-   * @throws Exception            if this service provider is unable to represent the input playlist.
+   * @throws NullPointerException if <code>content</code> is <code>null</code>.
    */
   @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
-  private void addToPlaylist(final FeedType feed, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence sequence = (Sequence) component;
-
-      if (sequence.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("An Atom playlist cannot handle a sequence repeated indefinitely");
-      }
-
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(c -> addToPlaylist(feed, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("An Atom playlist doesn't support concurrent media");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-      final Date now = new Date();
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("An Atom playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("An Atom playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final EntryType entry = new EntryType();
-          final Link link = new Link();
-          final URI uri; // May throw SecurityException, URISyntaxException.
-          try {
-            uri = media.getSource().getURI();
-          } catch (URISyntaxException e) {
-            throw new RuntimeException(e);
-          }
-          link.setHref(uri.toString());
-          link.setRel("enclosure");
-          link.setType(media.getSource().getType());
-
-          if (media.getSource().getLength() >= 0L) // NOPMD Deeply nested if..then statements are hard to read
-          {
-            link.setLength(media.getSource().getLength());
-          }
-
-          entry.getLink().add(link);
-
-          final AtomTextConstruct title = new AtomTextConstruct();
-
-          if (uri.getPath() == null) {
-            title.setValue(media.getSource().toString());
-          } else {
-            final File path = new File(uri.getPath());
-            title.setValue(path.getName());
-          }
-
-          entry.setTitle(title);
-
-          AtomDateConstruct atomDate = toAtomDate(now);
-
-          if (media.getSource().getLastModified() > 0L) {
-            entry.setUpdated(toAtomDate(media.getSource().getLastModified()));
-          } else {
-            entry.setUpdated(atomDate);
-          }
-
-          entry.setPublished(atomDate);
-
-          final Id id = new Id();
-          final StringBuilder sb = new StringBuilder();
-          sb.append("urn:uuid:");
-          final String tmpId = Integer.toHexString(System.identityHashCode(entry));
-          for (int i = tmpId.length(); i < 8; i++) {
-            sb.append('0');
-          }
-          sb.append(tmpId);
-          sb.append("-d399-11d9-b93C-0003939e0af6");
-          id.setContent(sb.toString());
-          entry.setId(id);
-
-          feed.getEntry().add(entry);
-        }
-      }
+  private void addToPlaylist(final FeedType feed, final Content content) {
+    final Date now = new Date();
+    final EntryType entry = new EntryType();
+    final Link link = new Link();
+    final URI uri; // May throw SecurityException, URISyntaxException.
+    try {
+      uri = content.getURI();
+    } catch (URISyntaxException e) {
+      throw new RuntimeException(e);
     }
+    link.setHref(uri.toString());
+    link.setRel("enclosure");
+    link.setType(content.getType());
+
+    if (content.getLength() >= 0L) {
+      link.setLength(content.getLength());
+    }
+
+    entry.getLink().add(link);
+
+    final AtomTextConstruct title = new AtomTextConstruct();
+
+    if (uri.getPath() == null) {
+      title.setValue(content.toString());
+    } else {
+      final File path = new File(uri.getPath());
+      title.setValue(path.getName());
+    }
+
+    entry.setTitle(title);
+
+    AtomDateConstruct atomDate = toAtomDate(now);
+
+    if (content.getLastModified() > 0L) {
+      entry.setUpdated(toAtomDate(content.getLastModified()));
+    } else {
+      entry.setUpdated(atomDate);
+    }
+
+    entry.setPublished(atomDate);
+
+    final Id id = new Id();
+    final StringBuilder sb = new StringBuilder();
+    sb.append("urn:uuid:");
+    final String tmpId = Integer.toHexString(System.identityHashCode(entry));
+    for (int i = tmpId.length(); i < 8; i++) {
+      sb.append('0');
+    }
+    sb.append(tmpId);
+    sb.append("-d399-11d9-b93C-0003939e0af6");
+    id.setContent(sb.toString());
+    entry.setId(id);
+
+    feed.getEntry().add(entry);
   }
 }

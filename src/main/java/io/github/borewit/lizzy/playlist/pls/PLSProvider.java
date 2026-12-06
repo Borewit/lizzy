@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.pls;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.playlist.m3u.Resource;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -253,53 +255,25 @@ public class PLSProvider implements SpecificPlaylistProvider {
     final PLS ret = new PLS();
     ret.setProvider(this);
 
-    addToPlaylist(ret.getResources(), playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "PLS", content -> addToPlaylist(ret.getResources(), content));
 
     return ret;
   }
 
   /**
-   * Adds the resources referenced in the specified generic playlist component to the input list.
+   * Adds one resource for the specified content to the input list.
    *
    * @param resources the resulting list of resources. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
    */
-  private void addToPlaylist(final List<Resource> resources, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence seq = (Sequence) component;
+  private void addToPlaylist(final List<Resource> resources, final Content content) {
+    final Resource resource = new Resource();
+    resource.setLocation(content.toString());
 
-      if (seq.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLS playlist cannot handle a sequence repeated indefinitely");
-      }
-
-      for (int iter = 0; iter < seq.getRepeatCount(); iter++) {
-        seq.getComponents().forEach(c -> addToPlaylist(resources, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A parallel time container is incompatible with a PLS playlist");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A PLS playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A PLS playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final Resource resource = new Resource(); // NOPMD Avoid instantiating new objects inside loops
-          resource.setLocation(media.getSource().toString());
-
-          if (media.getSource().getDuration() >= 0L) {
-            resource.setLength((media.getSource().getDuration() + 999L) / 1000L);
-          }
-
-          resources.add(resource); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
-        }
-      }
+    if (content.getDuration() >= 0L) {
+      resource.setLength((content.getDuration() + 999L) / 1000L);
     }
+
+    resources.add(resource); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
   }
 }

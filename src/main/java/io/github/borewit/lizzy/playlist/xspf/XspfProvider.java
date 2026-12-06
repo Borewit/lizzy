@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.xspf;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.playlist.xml.xspf.XspfPlaylist;
 import io.github.borewit.lizzy.playlist.xml.xspf.XspfTrack;
 import io.github.borewit.lizzy.playlist.xml.xspf.XspfTrackList;
@@ -92,7 +94,7 @@ public class XspfProvider extends JaxbPlaylistProvider<XspfPlaylist> {
   @Override
   public SpecificPlaylist toSpecificPlaylist(final Playlist playlist) throws IOException {
     XspfTrackList xspfTrackList = new XspfTrackList();
-    addToPlaylist(xspfTrackList.getTrack(), playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "XSPF", content -> addToPlaylist(xspfTrackList.getTrack(), content));
     XspfPlaylist xspfPlaylist = new XspfPlaylist();
     xspfPlaylist.setTrackList(xspfTrackList);
 
@@ -100,47 +102,18 @@ public class XspfProvider extends JaxbPlaylistProvider<XspfPlaylist> {
   }
 
   /**
-   * Adds the specified generic playlist component, and all its childs if any, to the input track list.
+   * Adds one entry for the specified content to the input track list.
    *
    * @param xspfTrackList the parent playlist. Shall not be <code>null</code>.
-   * @param component     the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content       the content of the entry to add. Shall not be <code>null</code>.
    */
-  private void addToPlaylist(List<XspfTrack> xspfTrackList, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence sequence = (Sequence) component;
+  private void addToPlaylist(List<XspfTrack> xspfTrackList, final Content content) {
+    final XspfTrack track = new XspfTrack();
+    track.getLocation().add(content.toString());
 
-      if (sequence.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("An XSPF playlist cannot handle a sequence repeated indefinitely");
-      }
-
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(c -> addToPlaylist(xspfTrackList, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("An XSPF playlist cannot play different media at the same time");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("An XSPF playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("An XSPF playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final XspfTrack track = new XspfTrack(); // NOPMD Avoid instantiating new objects inside loops
-          track.getLocation().add(media.getSource().toString());
-
-          if (media.getSource().getDuration() > 0L) // NOPMD Deeply nested if..then statements are hard to read
-          {
-            track.setDuration(BigInteger.valueOf(media.getSource().getDuration()));
-          }
-          xspfTrackList.add(track);
-        }
-      }
+    if (content.getDuration() > 0L) {
+      track.setDuration(BigInteger.valueOf(content.getDuration()));
     }
+    xspfTrackList.add(track);
   }
 }

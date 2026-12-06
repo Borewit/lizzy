@@ -24,7 +24,9 @@
  */
 package io.github.borewit.lizzy.playlist.m3u;
 
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 
@@ -208,12 +210,6 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
   }
 
   /**
-   * Adds the resources referenced in the specified generic playlist component to the input list.
-   *
-   * @param resources the resulting list of resources. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
-   */
-  /**
    * Tests if the given content holds at least one non-ASCII character, and is valid UTF-8.
    * Text in a single byte encoding, like ISO-8859-1, with non-ASCII characters is almost never valid UTF-8.
    *
@@ -242,42 +238,32 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     }
   }
 
+  /**
+   * Adds the resources referenced in the specified generic playlist component to the input list.
+   *
+   * @param resources the resulting list of resources. Shall not be <code>null</code>.
+   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @deprecated no longer used by this provider, kept for subclasses which call it.
+   */
+  @Deprecated
   protected void addToPlaylist(final List<Resource> resources, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence seq = (Sequence) component;
+    PlaylistFlattener.forEachContent(component, "M3U", content -> addResource(resources, content));
+  }
 
-      if (seq.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A M3U playlist cannot handle a sequence repeated indefinitely");
-      }
+  /**
+   * Adds one resource for the specified content to the input list.
+   *
+   * @param resources the resulting list of resources. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
+   */
+  static void addResource(final List<Resource> resources, final Content content) {
+    final Resource resource = new Resource();
+    resource.setLocation(content.toString());
 
-      for (int iter = 0; iter < seq.getRepeatCount(); iter++) {
-        seq.getComponents().forEach(c -> addToPlaylist(resources, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A parallel time container is incompatible with a M3U playlist");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A M3U playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A M3U playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final Resource resource = new Resource(); // NOPMD Avoid instantiating new objects inside loops
-          resource.setLocation(media.getSource().toString());
-
-          if (media.getSource().getDuration() >= 0L) {
-            resource.setLength((media.getSource().getDuration() + 999L) / 1000L);
-          }
-
-          resources.add(resource); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
-        }
-      }
+    if (content.getDuration() >= 0L) {
+      resource.setLength((content.getDuration() + 999L) / 1000L);
     }
+
+    resources.add(resource); // Shall not throw UnsupportedOperationException, ClassCastException, NullPointerException, IllegalArgumentException.
   }
 }

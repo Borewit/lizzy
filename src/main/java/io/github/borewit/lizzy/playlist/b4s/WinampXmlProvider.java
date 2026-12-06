@@ -26,7 +26,9 @@ package io.github.borewit.lizzy.playlist.b4s;
 
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
+import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.playlist.xml.b4s.WinampXML;
 import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.JAXBException;
@@ -93,54 +95,25 @@ public class WinampXmlProvider extends JaxbPlaylistProvider<WinampXML> {
     final WinampXML.Playlist xmlPlaylist = new WinampXML.Playlist();
     winampXML.setPlaylist(xmlPlaylist);
 
-    addToPlaylist(xmlPlaylist.getEntry(), playlist.getRootSequence()); // May throw Exception.
+    PlaylistFlattener.forEachContent(playlist, "B4S", content -> addToPlaylist(xmlPlaylist.getEntry(), content));
 
     return new WinampXmlAdapter(this, winampXML);
   }
 
   /**
-   * Adds the specified generic playlist component, and all its childs if any, to the input playlist.
+   * Adds one entry for the specified content to the input playlist.
    *
    * @param playlist  the parent playlist. Shall not be <code>null</code>.
-   * @param component the generic playlist component to handle. Shall not be <code>null</code>.
+   * @param content   the content of the entry to add. Shall not be <code>null</code>.
    */
-  private void addToPlaylist(final List<WinampXML.Playlist.Entry> playlist, final AbstractPlaylistComponent component) {
-    if (component instanceof Sequence) {
-      final Sequence sequence = (Sequence) component;
+  private void addToPlaylist(final List<WinampXML.Playlist.Entry> playlist, final Content content) {
+    final WinampXML.Playlist.Entry entry = new WinampXML.Playlist.Entry();
+    entry.setPlaystring(content.toString());
 
-      if (sequence.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A B4S playlist cannot handle a sequence repeated indefinitely");
-      }
-
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(c -> addToPlaylist(playlist, c));
-      }
-    } else if (component instanceof Parallel) {
-      throw new IllegalArgumentException("A B4S playlist cannot play different media at the same time");
-    } else if (component instanceof Media) {
-      final Media media = (Media) component;
-
-      if (media.getDuration() != null) {
-        throw new IllegalArgumentException("A B4S playlist cannot handle a timed media");
-      }
-
-      if (media.getRepeatCount() < 0) {
-        throw new IllegalArgumentException("A B4S playlist cannot handle a media repeated indefinitely");
-      }
-
-      if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
-          final WinampXML.Playlist.Entry entry = new WinampXML.Playlist.Entry(); // NOPMD Avoid instantiating new objects inside loops
-          entry.setPlaystring(media.getSource().toString());
-
-          if (media.getSource().getLength() >= 0L) // NOPMD Deeply nested if..then statements are hard to read
-          {
-            entry.setLength(media.getSource().getLength()); // Shall not throw IllegalArgumentException.
-          }
-
-          playlist.add(entry);
-        }
-      }
+    if (content.getLength() >= 0L) {
+      entry.setLength(content.getLength()); // Shall not throw IllegalArgumentException.
     }
+
+    playlist.add(entry);
   }
 }
