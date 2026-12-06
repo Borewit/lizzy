@@ -585,7 +585,13 @@
       }, {
         "repeatCount" : 1.0,
         "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Movies/Zombieland/Zombieland.m4v"
-      }, {
+      } ]
+    }, {
+      "repeatCount" : 1.0,
+      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/TV%20Shows/Onion%20News%20Network/Season%201/101%20Interview%20With%20the%20Onion%20News%20Network%20(HD).m4v"
+    }, {
+      "repeatCount" : 1.0,
+      "sequence" : [ {
         "repeatCount" : 1.0,
         "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Podcasts/Tech%20News%20Today/Tech%20News%20Today%20187_%20To%20Xoom%20Or%20Not%20To%20Xoom.mp3"
       }, {
@@ -603,7 +609,16 @@
       }, {
         "repeatCount" : 1.0,
         "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/iTunes%20U/WWDC%202010%20Session%20Videos%20-%20SD/Session%20512%20-%20Using%20HTML5%20Offline%20Storage.mov"
-      }, {
+      } ]
+    }, {
+      "repeatCount" : 1.0,
+      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Audiobooks/Steve%20Martin/01%20Born%20Standing%20Up_%20A%20Comic's%20Life%20(Unabridged).m4b"
+    }, {
+      "repeatCount" : 1.0,
+      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/TV%20Shows/Onion%20News%20Network/Season%201/101%20Interview%20With%20the%20Onion%20News%20Network%20(HD).m4v"
+    }, {
+      "repeatCount" : 1.0,
+      "sequence" : [ {
         "repeatCount" : 1.0,
         "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Music/Nirvana/Nevermind/01%20Smells%20Like%20Teen%20Spirit.mp3"
       }, {
@@ -745,15 +760,6 @@
         "repeatCount" : 1.0,
         "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Music/Nirvana/Nevermind/01%20Smells%20Like%20Teen%20Spirit.mp3"
       } ]
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/TV%20Shows/Onion%20News%20Network/Season%201/101%20Interview%20With%20the%20Onion%20News%20Network%20(HD).m4v"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/Audiobooks/Steve%20Martin/01%20Born%20Standing%20Up_%20A%20Comic's%20Life%20(Unabridged).m4b"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "file://localhost/Users/z/Music/iTunes/iTunes%20Media/TV%20Shows/Onion%20News%20Network/Season%201/101%20Interview%20With%20the%20Onion%20News%20Network%20(HD).m4v"
     } ]
   },
   "plist/test01.plist" : {
@@ -944,17 +950,11 @@
       "repeatCount" : 1.0,
       "source" : "http://www.foo.com/video.mov"
     }, {
-      "repeatCount" : 2.0,
-      "sequence" : [ {
-        "repeatCount" : 2.0,
-        "sequence" : [ {
-          "repeatCount" : 1.0,
-          "source" : "http://www.foo.com/movie.mov"
-        }, {
-          "repeatCount" : 1.0,
-          "source" : "http://www.foo.com/movie.mov"
-        } ]
-      } ]
+      "repeatCount" : 1.0,
+      "source" : "http://www.foo.com/movie.mov"
+    }, {
+      "repeatCount" : 1.0,
+      "source" : "http://www.foo.com/movie.mov"
     } ]
   },
   "rss/test01.rss" : {

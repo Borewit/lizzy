@@ -32,7 +32,7 @@ public class PlistPlaylistTests {
   public void readITunesMusicLibrary() throws IOException {
     Playlist playlist = TestUtil.readPlaylistFrom("plist/iTunesMusicLibrary.xml");
     assertNotNull(playlist, "playlist");
-    assertEquals(4, playlist.getRootSequence().getComponents().size());
+    assertEquals(6, playlist.getRootSequence().getComponents().size());
     TestUtil.checkPlaylistItemSource(playlist, 1, "file://localhost/Users/z/Music/iTunes/iTunes%20Media/TV%20Shows/Onion%20News%20Network/Season%201/101%20Interview%20With%20the%20Onion%20News%20Network%20(HD).m4v");
   }
 

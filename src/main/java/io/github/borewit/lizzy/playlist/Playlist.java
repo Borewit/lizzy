@@ -69,6 +69,8 @@ public class Playlist {
 
   /**
    * Normalizes this playlist.
+   * Removes media without a source and empty time containers, and flattens time containers where that does not change what is played.
+   * The media played by the playlist, their order and the number of times each one is played, are not changed.
    */
   public void normalize() {
     try {
@@ -128,7 +130,6 @@ public class Playlist {
         }
       }
 
-      mergeConsecutiveIdenticalMedia(target);
       mergeConsecutiveSequences(target);
     }
 
@@ -158,81 +159,22 @@ public class Playlist {
           logger.info("Replacing time container " + target + " with its single child component " + targetComponents[0]);
           targetComponents[0].setRepeatCount(targetComponents[0].getRepeatCount() * target.getRepeatCount());
           target.removeComponent(targetComponents[0]);
+          // The child component takes the position of the time container, to keep the order in which the media are played.
+          final int targetIndex = targetParent.getComponents().indexOf(target);
           targetParent.removeComponent(target);
           // CAUTION: we must keep a reference to the target's parent, as the last call has reset it.
-          targetParent.addComponent(targetComponents[0]);
+          targetParent.addComponent(targetIndex, targetComponents[0]);
           // Done with this time container, as we just removed it from its parent's list.
         }
       }
     }
 
     /**
-     * Merges two or more consecutive and identical medias in the specified sequence.
-     * Identical means: the same source, and the same duration.
+     * Merges two consecutive sequences, if both are played exactly once.
+     * Repeated sequences are not merged: playing A twice and then B twice is not the same as playing A and B twice.
      *
      * @param target the target sequence. Shall not be <code>null</code>.
      * @throws NullPointerException if <code>target</code> is <code>null</code>.
-     */
-    private void mergeConsecutiveIdenticalMedia(final Sequence target) {
-      final AbstractPlaylistComponent[] targetComponents = target.getComponentsAsArray(); // Throws NullPointerException if target is null.
-
-      int totalRepeats = 0; // total repeats in sequence after the first occurrence
-      for (int i = 0; i < (targetComponents.length - 1); i++) {
-        if (targetComponents[i] instanceof Media) {
-          final Media media1 = (Media) targetComponents[i];
-          int upTo = i;
-
-          for (int j = (i + 1); j < targetComponents.length; j++) {
-            // Not a media: stop here.
-            if (!(targetComponents[j] instanceof Media)) {
-              break;
-            }
-
-            final Media media2 = (Media) targetComponents[j];
-
-            // Not the same source, or no source at all: stop here.
-            if ((media2.getSource() == null) || !media2.getSource().equals(media1.getSource())) {
-              break;
-            }
-
-            // Not the same duration: stop here.
-            if (((media2.getDuration() == null) && (media1.getDuration() != null)) ||
-              ((media2.getDuration() != null) && !media2.getDuration().equals(media1.getDuration()))) {
-              break;
-            }
-
-            // Found one! Merge media1 up to this one. And continue iterating other the next ones.
-            upTo = j;
-          }
-
-          if (upTo > i) {
-            final Sequence newSequence = new Sequence(); // NOPMD Avoid instantiating new objects inside loops
-            int repeatCount = 1 + upTo - i;
-            newSequence.setRepeatCount((float) repeatCount);
-            logger.info("Merging " + repeatCount + " identical media in a new sequence");
-            target.addComponent(i - totalRepeats, newSequence); // Shall not throw IndexOutOfBoundsException.
-
-            for (int j = i; j <= upTo; j++) {
-              target.removeComponent(i - totalRepeats + 1); // Shall not throw IndexOutOfBoundsException.
-              newSequence.addComponent(targetComponents[j]);
-            }
-
-            // Update total repeats
-            totalRepeats += repeatCount - 1;
-
-            // Skip the merged media.
-            i = upTo;
-          }
-        }
-      }
-    }
-
-    /**
-     * Merge two consecutive sequences, if not in parallel, with the same repeat count.
-     *
-     * @param target the target sequence. Shall not be <code>null</code>.
-     * @throws NullPointerException if <code>target</code> is <code>null</code>.
-     * @FIXME We should handle the case where 2 sequences, in sequence, don't have the same repeat count, but use the same components in the same order. Harder.
      */
     private void mergeConsecutiveSequences(final Sequence target) {
       final AbstractPlaylistComponent[] targetComponents = target.getComponentsAsArray();
@@ -243,7 +185,7 @@ public class Playlist {
           final Sequence seq1 = (Sequence) targetComponents[i - 1];
           final Sequence seq2 = (Sequence) targetComponents[i];
 
-          if (seq1.getRepeatCount() == seq2.getRepeatCount()) {
+          if (seq1.getRepeatCount() == 1.0f && seq2.getRepeatCount() == 1.0f) {
             // Append the components of the last (second) sequence to the first one.
             logger.info("Merging sequence " + seq2 + " in sequence " + seq1);
 
