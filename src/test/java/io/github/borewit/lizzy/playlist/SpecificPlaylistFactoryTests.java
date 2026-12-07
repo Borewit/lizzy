@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -94,6 +95,46 @@ public class SpecificPlaylistFactoryTests {
     assertEquals("m3u8", specificPlaylist.getProvider().getId(), "Playlist format");
     final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
     assertEquals("\u0416.mp3", media.getSource().toString(), "Location");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A playlist which is not in the format of its file extension is reported as an IOException")
+  @ValueSource(strings = {"playlist.pls", "playlist.mpcpl", "playlist.plp", "playlist.pla", "playlist.m3u", "playlist.xspf", "playlist.jspf"})
+  void reportWrongFormat(final String fileName, @TempDir Path folder) throws IOException {
+    final Path file = folder.resolve(fileName);
+    Files.write(file, "<not a=\"playlist\">".getBytes(StandardCharsets.UTF_8));
+
+    final IOException exception = assertThrows(IOException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(file));
+
+    assertTrue(exception.getMessage().contains(fileName), exception.getMessage());
+    assertNotNull(exception.getCause(), "Cause");
+  }
+
+  @Test
+  @DisplayName("A document for which the provider of its file extension gives no playlist is reported as an IOException")
+  void reportNoPlaylist(@TempDir Path folder) throws IOException {
+    // The SMIL provider gives no playlist for another XML document, without failing
+    final Path file = folder.resolve("playlist.smil");
+    Files.write(file, "<html xmlns=\"http://www.w3.org/2001/SMIL20/Language\"/>".getBytes(StandardCharsets.UTF_8));
+
+    final IOException exception = assertThrows(IOException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(file));
+
+    assertTrue(exception.getMessage().contains("playlist.smil"), exception.getMessage());
+  }
+
+  @Test
+  @DisplayName("A file extension which no provider handles gives no playlist")
+  void readUnknownExtension(@TempDir Path folder) throws IOException {
+    final Path file = folder.resolve("playlist.unknown");
+    Files.write(file, "#EXTM3U\nsong.mp3\n".getBytes(StandardCharsets.UTF_8));
+
+    assertNull(SpecificPlaylistFactory.getInstance().readFrom(file));
+  }
+
+  @Test
+  @DisplayName("A playlist file which does not exist is reported as such")
+  void readMissingFile(@TempDir Path folder) {
+    assertThrows(NoSuchFileException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(folder.resolve("missing.m3u")));
   }
 
   @Test
