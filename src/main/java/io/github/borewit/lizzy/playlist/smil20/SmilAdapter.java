@@ -100,24 +100,38 @@ public class SmilAdapter implements SpecificPlaylist {
     container.setRepeatCount(timeContainer.getRepeatCount());
     currentContainer.addComponent(container);
 
-    addMedia(timeContainer, container);
-
-    // Recursion
-    timeContainer.getSeqOrParOrExl()
-      .forEach(nested -> addToContainer(nested, container));
+    // Media and nested time containers, in the order in which they are played
+    for (Object child : timeContainer.getSeqOrParOrExl()) {
+      if (child instanceof SmilTimeContainer) {
+        // Recursion
+        addToContainer((SmilTimeContainer) child, container);
+      } else if (child instanceof SmilReference) {
+        addMedia((SmilReference) child, container);
+      }
+    }
   }
 
   /**
    * Adds the media of a SMIL time container to the given time container.
-   * A media element without source is left out.
+   * Its nested time containers are left out.
    */
   private static void addMedia(final SmilTimeContainer timeContainer, final AbstractTimeContainer container) {
-    for (SmilReference reference : timeContainer.getAudioOrImgOrRef()) {
-      if (reference.getSrc() != null) {
-        final Media media = new Media(new Content(reference.getSrc()));
-        media.setRepeatCount(reference.getRepeatCount());
-        container.addComponent(media);
+    for (Object child : timeContainer.getSeqOrParOrExl()) {
+      if (child instanceof SmilReference) {
+        addMedia((SmilReference) child, container);
       }
+    }
+  }
+
+  /**
+   * Adds a SMIL media element to the given time container.
+   * A media element without source is left out.
+   */
+  private static void addMedia(final SmilReference reference, final AbstractTimeContainer container) {
+    if (reference.getSrc() != null) {
+      final Media media = new Media(new Content(reference.getSrc()));
+      media.setRepeatCount(reference.getRepeatCount());
+      container.addComponent(media);
     }
   }
 }

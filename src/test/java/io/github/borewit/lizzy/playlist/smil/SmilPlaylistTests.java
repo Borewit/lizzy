@@ -145,6 +145,36 @@ public class SmilPlaylistTests {
   }
 
   @Test
+  @DisplayName("Media and nested sequences are read and written in the order in which they are played")
+  public void keepOrderOfMediaAndSequences() throws IOException {
+    final String smil = "<smil><body><seq>"
+      + "<audio src=\"a.mp3\"/>"
+      + "<seq repeatCount=\"2\"><audio src=\"b.mp3\"/><audio src=\"c.mp3\"/></seq>"
+      + "<audio src=\"d.mp3\"/>"
+      + "<par><audio src=\"e.mp3\"/><img src=\"e.jpg\"/></par>"
+      + "<audio src=\"f.mp3\"/>"
+      + "</seq></body></smil>";
+    final List<String> expected = Arrays.asList("a.mp3", "[b.mp3, c.mp3]", "d.mp3", "[e.mp3, e.jpg]", "f.mp3");
+    final SmilProvider provider = new SmilProvider();
+
+    final Playlist playlist = provider.readFrom(new ByteArrayInputStream(smil.getBytes(StandardCharsets.UTF_8))).toPlaylist();
+    assertEquals(expected, describe(playlist.getRootSequence()), "Components read");
+
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    provider.toSpecificPlaylist(playlist).writeTo(out);
+    final Playlist readBack = provider.readFrom(new ByteArrayInputStream(out.toByteArray())).toPlaylist();
+    assertEquals(expected, describe(readBack.getRootSequence()), "Components read back");
+  }
+
+  private static List<String> describe(final AbstractTimeContainer container) {
+    return container.getComponents().stream()
+      .map(component -> component instanceof AbstractTimeContainer
+        ? describe((AbstractTimeContainer) component).toString()
+        : ((Media) component).getSource().toString())
+      .collect(Collectors.toList());
+  }
+
+  @Test
   @DisplayName("A media element without source is left out")
   public void skipMediaWithoutSource() throws IOException {
     final String smil = "<smil><body><seq><audio/><audio src=\"a.mp3\"/></seq></body></smil>";
