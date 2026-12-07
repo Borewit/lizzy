@@ -8,11 +8,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 
 public abstract class AbstractPlaylistProvider implements SpecificPlaylistProvider {
-  @Override
-  public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
-    return this.readFrom(inputStream);
-  }
-
   /**
    * Wraps a stream in a stream which detects a UTF-8, UTF-16 or UTF-32 byte order mark, and leaves it out.
    *
