@@ -123,6 +123,12 @@ public class TextPlaylistEncodingTests {
     final Playlist readBack = read(providerId, write(edited)).toPlaylist();
 
     assertEquals(location, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
+
+    edited.setByteOrderMark(true);
+    final AbstractTextPlaylist withMark = read(providerId, write(edited));
+    assertTrue(withMark.hasByteOrderMark(), "Byte order mark read back");
+    assertEquals(StandardCharsets.UTF_8, withMark.getTextEncoding(), "Text encoding read back");
+    assertEquals(location, ((Media) withMark.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
   }
 
   @ParameterizedTest(name = "{0}")
@@ -136,6 +142,10 @@ public class TextPlaylistEncodingTests {
       final byte[] written = write(SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic));
 
       assertTrue(startsWith(written, new byte[] {(byte) 0xFE, (byte) 0xFF}), "Byte order mark of the encoder");
+
+      final AbstractTextPlaylist withoutMark = (AbstractTextPlaylist) SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic);
+      withoutMark.setByteOrderMark(false);
+      assertFalse(startsWith(write(withoutMark), new byte[] {(byte) 0xFE, (byte) 0xFF}), "Byte order mark, when asked to leave it out");
     } finally {
       formatEncoding(providerId, previous);
     }

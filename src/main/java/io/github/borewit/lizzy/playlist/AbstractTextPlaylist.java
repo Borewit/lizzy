@@ -20,7 +20,10 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
    */
   private Charset textEncoding = null;
 
-  private boolean byteOrderMark = false;
+  /**
+   * Whether this playlist is written with a byte order mark, <code>null</code> if that has not been specified.
+   */
+  private Boolean byteOrderMark = null;
 
   /**
    * Returns the text encoding of this playlist.
@@ -56,7 +59,7 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
    * @see #setByteOrderMark
    */
   public boolean hasByteOrderMark() {
-    return byteOrderMark;
+    return Boolean.TRUE.equals(byteOrderMark);
   }
 
   /**
@@ -85,8 +88,8 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
   }
 
   private byte[] encode(final String text, final Charset defaultEncoding) {
-    if (textEncoding == null && !byteOrderMark) {
-      // A playlist which has not been read: as the text encoding of the playlist format writes it
+    if (textEncoding == null && byteOrderMark == null) {
+      // Nothing has been specified for this playlist: as the text encoding of the playlist format writes it
       return text.getBytes(defaultEncoding);
     }
     Charset encoding = withoutOwnByteOrderMark(textEncoding == null ? defaultEncoding : textEncoding);
@@ -94,11 +97,11 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
       encoding = withoutOwnByteOrderMark(defaultEncoding);
     }
     final boolean unicode = isUnicode(encoding);
-    final byte[] bytes = (byteOrderMark && unicode ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
+    final byte[] bytes = (hasByteOrderMark() && unicode ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
     if (!unicode && StandardCharsets.UTF_8.equals(defaultEncoding) && PlaylistTextReader.isUtf8(bytes)
       && !new String(bytes, StandardCharsets.UTF_8).equals(text)) {
       // These bytes are valid UTF-8 as well, and would be read back as other text
-      return text.getBytes(StandardCharsets.UTF_8);
+      return (hasByteOrderMark() ? BYTE_ORDER_MARK + text : text).getBytes(StandardCharsets.UTF_8);
     }
     return bytes;
   }
