@@ -31,16 +31,14 @@ exclude-contributors:
   - dependabot
 change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
 change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
+# An API change gives a major release, an enhancement a minor release, anything else a patch release
 version-resolver:
   major:
     labels:
-      - major
+      - API change
   minor:
     labels:
-      - minor
-  patch:
-    labels:
-      - patch
+      - enhancement
   default: patch
 template: |
   ## Changes
