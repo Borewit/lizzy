@@ -76,10 +76,25 @@ public final class PlaylistTextReader {
     if (!StandardCharsets.UTF_8.equals(defaultEncoding)) {
       return new PlaylistTextReader(new BufferedReader(new InputStreamReader(bomInputStream, defaultEncoding)), defaultEncoding, false);
     }
-    // Reading text which is not UTF-8 as UTF-8 would replace every non-ASCII character
     final byte[] content = bomInputStream.readAllBytes();
-    final Charset encoding = isUtf8(content) ? StandardCharsets.UTF_8 : NOT_UTF8_ENCODING;
+    final Charset encoding = detectTextEncoding(content, defaultEncoding);
     return new PlaylistTextReader(new BufferedReader(new StringReader(new String(content, encoding))), encoding, false);
+  }
+
+  /**
+   * Gives the text encoding a playlist without byte order mark is read in:
+   * the default text encoding, but ISO-8859-1 if that is UTF-8 and the playlist is not valid UTF-8.
+   * Reading text which is not UTF-8 as UTF-8 would replace every non-ASCII character.
+   *
+   * @param content         the bytes of the playlist, without byte order mark.
+   * @param defaultEncoding the text encoding of a playlist without byte order mark. Shall not be <code>null</code>.
+   * @return the text encoding to read the playlist in.
+   */
+  public static Charset detectTextEncoding(final byte[] content, final Charset defaultEncoding) {
+    if (!StandardCharsets.UTF_8.equals(defaultEncoding) || isUtf8(content)) {
+      return defaultEncoding;
+    }
+    return NOT_UTF8_ENCODING;
   }
 
   /**
@@ -110,7 +125,7 @@ public final class PlaylistTextReader {
    * @param content the bytes of a text.
    * @return <code>true</code> if the content is read as UTF-8.
    */
-  public static boolean isUtf8(final byte[] content) {
+  private static boolean isUtf8(final byte[] content) {
     try {
       StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)

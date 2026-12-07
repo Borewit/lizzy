@@ -38,7 +38,8 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
 
   /**
    * Specifies the text encoding this playlist is written in.
-   * A playlist which cannot be represented in it, is written in the text encoding of the playlist format.
+   * A playlist which cannot be represented in it, or which would be read back as other text without a byte order mark,
+   * is written in the text encoding of the playlist format.
    *
    * @param textEncoding a text encoding, <code>null</code> to use the text encoding of the playlist format.
    * @throws IllegalArgumentException if the text encoding can only be used for reading, like <code>ISO-2022-CN</code>.
@@ -92,18 +93,30 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
       // Nothing has been specified for this playlist: as the text encoding of the playlist format writes it
       return text.getBytes(defaultEncoding);
     }
-    Charset encoding = withoutOwnByteOrderMark(textEncoding == null ? defaultEncoding : textEncoding);
-    if (!encoding.newEncoder().canEncode(text)) {
-      encoding = withoutOwnByteOrderMark(defaultEncoding);
+    final Charset encoding = withoutOwnByteOrderMark(textEncoding == null ? defaultEncoding : textEncoding);
+    if (encoding.newEncoder().canEncode(text)) {
+      final byte[] bytes = encode(text, encoding, hasByteOrderMark());
+      if (isReadBack(bytes, text, encoding, defaultEncoding)) {
+        return bytes;
+      }
     }
-    final boolean unicode = isUnicode(encoding);
-    final byte[] bytes = (hasByteOrderMark() && unicode ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
-    if (!unicode && StandardCharsets.UTF_8.equals(defaultEncoding) && PlaylistTextReader.isUtf8(bytes)
-      && !new String(bytes, StandardCharsets.UTF_8).equals(text)) {
-      // These bytes are valid UTF-8 as well, and would be read back as other text
-      return (hasByteOrderMark() ? BYTE_ORDER_MARK + text : text).getBytes(StandardCharsets.UTF_8);
+    return encode(text, withoutOwnByteOrderMark(defaultEncoding), hasByteOrderMark());
+  }
+
+  private static byte[] encode(final String text, final Charset encoding, final boolean byteOrderMark) {
+    return (byteOrderMark && isUnicode(encoding) ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
+  }
+
+  /**
+   * Tests if the bytes of this playlist are read back as the same text.
+   * Without byte order mark the text encoding is not known when reading.
+   */
+  private boolean isReadBack(final byte[] bytes, final String text, final Charset encoding, final Charset defaultEncoding) {
+    if (hasByteOrderMark() && isUnicode(encoding)) {
+      // The byte order mark tells the text encoding
+      return true;
     }
-    return bytes;
+    return new String(bytes, PlaylistTextReader.detectTextEncoding(bytes, defaultEncoding)).equals(text);
   }
 
   private static boolean isUnicode(final Charset encoding) {

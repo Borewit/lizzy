@@ -15,7 +15,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -88,14 +87,15 @@ public class TextPlaylistEncodingTests {
   public void writeOneByteOrderMark(final String providerId) throws IOException {
     final AbstractTextPlaylist playlist = read(providerId, bytes(text(providerId, LATIN_LOCATION), StandardCharsets.UTF_8, true));
     playlist.setTextEncoding(StandardCharsets.UTF_16);
-    playlist.setByteOrderMark(false);
 
-    final byte[] withoutMark = write(playlist);
-    assertFalse(startsWith(withoutMark, BYTE_ORDER_MARK.getBytes(StandardCharsets.UTF_16BE)), "Byte order mark written");
+    final byte[] written = write(playlist);
 
-    playlist.setByteOrderMark(true);
-    final byte[] withMark = write(playlist);
-    assertArrayEquals((BYTE_ORDER_MARK + new String(withoutMark, StandardCharsets.UTF_16BE)).getBytes(StandardCharsets.UTF_16BE), withMark);
+    final byte[] mark = BYTE_ORDER_MARK.getBytes(StandardCharsets.UTF_16BE);
+    assertTrue(startsWith(written, mark), "Byte order mark written");
+    assertFalse(startsWith(Arrays.copyOfRange(written, mark.length, written.length), mark), "Second byte order mark written");
+    final AbstractTextPlaylist readBack = read(providerId, written);
+    assertEquals(StandardCharsets.UTF_16BE, readBack.getTextEncoding(), "Text encoding read back");
+    assertEquals(LATIN_LOCATION, ((Media) readBack.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
   }
 
   @ParameterizedTest(name = "{0}")
@@ -164,6 +164,20 @@ public class TextPlaylistEncodingTests {
     } finally {
       formatEncoding(providerId, previous);
     }
+  }
+
+  @ParameterizedTest(name = "{0} as {1}")
+  @DisplayName("A playlist which would not be read back in its text encoding, is written in the text encoding of its format")
+  @CsvSource({"plp, ISO-8859-1", "plp, UTF-8", "plp, UTF-16BE", "pls, UTF-16BE", "pls, UTF-16LE", "mpcpl, UTF-16BE"})
+  public void writeReadableWithoutByteOrderMark(final String providerId, final String charsetName) throws IOException {
+    final Playlist generic = new Playlist();
+    generic.getRootSequence().addComponent(new Media(new Content(LATIN_LOCATION)));
+    final AbstractTextPlaylist playlist = (AbstractTextPlaylist) SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic);
+    playlist.setTextEncoding(Charset.forName(charsetName));
+
+    final Playlist readBack = read(providerId, write(playlist)).toPlaylist();
+
+    assertEquals(LATIN_LOCATION, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
   }
 
   /**
