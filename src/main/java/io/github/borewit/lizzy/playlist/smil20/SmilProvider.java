@@ -143,7 +143,7 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
 
       ref.setDur(media.getDuration());
       ref.setRepeatCount(media.getRepeatCount());
-      timingElement.getAudioOrImgOrRef().add(ref);
+      timingElement.getSeqOrParOrExl().add(ref);
     } else {
       throw new RuntimeException("Unexpected component instance type");
     }

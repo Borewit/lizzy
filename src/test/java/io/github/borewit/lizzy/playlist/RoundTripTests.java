@@ -17,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -38,12 +37,6 @@ public class RoundTripTests {
    * a location which is not an absolute URI is written as a URI which depends on the working directory.
    */
   private static final Set<String> URI_FORMATS = new HashSet<>(Arrays.asList("rss", "atom"));
-
-  /**
-   * The playlist formats which hold the media of a sequence apart from its nested sequences:
-   * the order of play is lost where a sequence holds both.
-   */
-  private static final Set<String> UNORDERED_FORMATS = new HashSet<>(Arrays.asList("smil", "wpl"));
 
   @TestFactory
   @DisplayName("The entries read back are the entries of the sample")
@@ -76,11 +69,6 @@ public class RoundTripTests {
     assertNotNull(readBack, "Playlist read back");
     assertEquals(provider.getId(), readBack.getProvider().getId(), "Playlist format read back");
     final List<String> entries = entries(readBack.toPlaylist());
-
-    if (UNORDERED_FORMATS.contains(provider.getId()) && sample.mixed) {
-      assertEquals(sorted(sample.entries), sorted(entries), "Entries, in any order");
-      return;
-    }
 
     if (!URI_FORMATS.contains(provider.getId())) {
       assertEquals(sample.entries, entries, "Entries");
@@ -119,7 +107,7 @@ public class RoundTripTests {
         // Media played at the same time, timed or repeated indefinitely
         continue;
       }
-      samples.add(new Sample(TestUtil.sampleFolderPath.relativize(path).toString().replace('\\', '/'), playlist, entries, isMixed(playlist.getRootSequence())));
+      samples.add(new Sample(TestUtil.sampleFolderPath.relativize(path).toString().replace('\\', '/'), playlist, entries));
     }
     return samples;
   }
@@ -128,31 +116,6 @@ public class RoundTripTests {
     final List<String> entries = new ArrayList<>();
     PlaylistFlattener.forEachContent(playlist, "test", content -> entries.add(content.toString()));
     return entries;
-  }
-
-  private static List<String> sorted(final List<String> entries) {
-    final List<String> sorted = new ArrayList<>(entries);
-    Collections.sort(sorted);
-    return sorted;
-  }
-
-  /**
-   * Tests if a sequence, or one of its nested sequences, holds both media and sequences.
-   */
-  private static boolean isMixed(final Sequence sequence) {
-    boolean media = false;
-    boolean nested = false;
-    for (AbstractPlaylistComponent component : sequence.getComponents()) {
-      if (component instanceof Sequence) {
-        nested = true;
-        if (isMixed((Sequence) component)) {
-          return true;
-        }
-      } else {
-        media = true;
-      }
-    }
-    return media && nested;
   }
 
   private static boolean isLatin1(final String text) {
@@ -173,13 +136,11 @@ public class RoundTripTests {
     final String name;
     final Playlist playlist;
     final List<String> entries;
-    final boolean mixed;
 
-    Sample(final String name, final Playlist playlist, final List<String> entries, final boolean mixed) {
+    Sample(final String name, final Playlist playlist, final List<String> entries) {
       this.name = name;
       this.playlist = playlist;
       this.entries = entries;
-      this.mixed = mixed;
     }
   }
 }
