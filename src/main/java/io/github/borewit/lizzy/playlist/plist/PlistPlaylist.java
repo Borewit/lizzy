@@ -141,38 +141,27 @@ public class PlistPlaylist implements SpecificPlaylist {
           final NSObject totalTimeObject = track.objectForKey("Total Time");
 
           if (totalTimeObject instanceof NSNumber) {
-            try {
-              final long totalTime = ((NSNumber) totalTimeObject).longValue();
-              content.setDuration(totalTime);
-            } catch (NumberFormatException ignore) // NOPMD Avoid empty catch blocks
-            {
-              // Ignore it.
+            content.setDuration(((NSNumber) totalTimeObject).longValue());
+          }
+
+          // Try to retrieve the length.
+          final NSObject sizeObject = track.objectForKey("Size");
+
+          if (sizeObject instanceof NSNumber) {
+            final long size = ((NSNumber) sizeObject).longValue();
+
+            if (size >= 0) {
+              content.setLength(size);
             }
+          }
 
-            // Try to retrieve the length.
-            final NSObject sizeObject = track.objectForKey("Size");
+          // Try to retrieve the last modified date.
+          final NSObject dateModifiedObject = track.objectForKey("Date Modified");
 
-            if (sizeObject instanceof NSNumber) {
-              try {
-                final long size = ((NSNumber) sizeObject).longValue();
-
-                if (size >= 0) {
-                  content.setLength(size);
-                }
-              } catch (NumberFormatException e) // NOPMD Avoid empty catch blocks
-              {
-                // Ignore it.
-              }
-            }
-
-            // Try to retrieve the last modified date.
-            final NSObject dateModifiedObject = track.objectForKey("Date Modified");
-
-            if (dateModifiedObject instanceof NSDate) {
-              final Date dateModified = ((NSDate) dateModifiedObject).getDate();
-              if (dateModified != null) {
-                content.setLastModified(dateModified.getTime());
-              }
+          if (dateModifiedObject instanceof NSDate) {
+            final Date dateModified = ((NSDate) dateModifiedObject).getDate();
+            if (dateModified != null) {
+              content.setLastModified(dateModified.getTime());
             }
           }
           sequence.addComponent(media);

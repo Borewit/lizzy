@@ -1,5 +1,7 @@
 package io.github.borewit.lizzy.playlist.plist;
 
+import io.github.borewit.lizzy.content.Content;
+import io.github.borewit.lizzy.playlist.Media;
 import io.github.borewit.lizzy.playlist.Playlist;
 import io.github.borewit.lizzy.playlist.SpecificPlaylist;
 import io.github.borewit.lizzy.util.TestUtil;
@@ -9,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -57,4 +61,50 @@ public class PlistPlaylistTests {
     }
   }
 
+  @Test
+  @DisplayName("The size and the modification date of a track are read without a duration")
+  public void readTrackWithoutTotalTime() throws IOException {
+    final String plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      + "<plist version=\"1.0\"><dict>"
+      + "<key>Tracks</key><dict><key>1</key><dict>"
+      + "<key>Track ID</key><integer>1</integer>"
+      + "<key>Size</key><integer>4096</integer>"
+      + "<key>Date Modified</key><date>2020-01-02T03:04:05Z</date>"
+      + "<key>Location</key><string>file:///music/a.mp3</string>"
+      + "</dict></dict>"
+      + "<key>Playlists</key><array><dict><key>Playlist Items</key><array>"
+      + "<dict><key>Track ID</key><integer>1</integer></dict>"
+      + "</array></dict></array>"
+      + "</dict></plist>";
+
+    final Content content = firstContent(new PlistProvider().readFrom(new ByteArrayInputStream(plist.getBytes(StandardCharsets.UTF_8))).toPlaylist());
+
+    assertEquals(4096L, content.getLength(), "Length");
+    assertEquals(Instant.parse("2020-01-02T03:04:05Z").toEpochMilli(), content.getLastModified(), "Last modified");
+    assertEquals(-1L, content.getDuration(), "Duration");
+  }
+
+  @Test
+  @DisplayName("A size and a duration which do not fit in 32 bits are written as they are")
+  public void writeLargeSizeAndDuration() throws IOException {
+    final long size = 5_000_000_000L;
+    final long duration = 3_000_000_000L;
+    final Content original = new Content("file:///music/a.flac");
+    original.setLength(size);
+    original.setDuration(duration);
+    final Playlist playlist = new Playlist();
+    playlist.getRootSequence().addComponent(new Media(original));
+    final PlistProvider plistProvider = new PlistProvider();
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    plistProvider.toSpecificPlaylist(playlist).writeTo(out);
+
+    final Content content = firstContent(plistProvider.readFrom(new ByteArrayInputStream(out.toByteArray())).toPlaylist());
+    assertEquals(size, content.getLength(), "Length");
+    assertEquals(duration, content.getDuration(), "Duration");
+  }
+
+  private static Content firstContent(final Playlist playlist) {
+    return ((Media) playlist.getRootSequence().getComponents().get(0)).getSource();
+  }
 }

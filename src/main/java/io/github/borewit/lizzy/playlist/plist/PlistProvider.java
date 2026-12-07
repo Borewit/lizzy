@@ -128,11 +128,11 @@ public class PlistProvider implements SpecificPlaylistProvider {
     track.put("Track ID", new NSNumber(System.identityHashCode(content)));
 
     if (content.getLength() >= 0L) {
-      track.put("Size", new NSNumber((int) content.getLength()));
+      track.put("Size", new NSNumber(content.getLength()));
     }
 
     if (content.getDuration() >= 0L) {
-      track.put("Total Time", new NSNumber((int) content.getDuration()));
+      track.put("Total Time", new NSNumber(content.getDuration()));
     }
 
     if (content.getLastModified() > 0L) {
