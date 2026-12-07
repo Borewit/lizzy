@@ -95,25 +95,35 @@ public final class SpecificPlaylistFactory {
    *
    * @param playlistPath Path to playlist contents. Shall not be <code>null</code>.
    * @param options      Options passed to java.nio.file.Files.newInputStream()
-   * @return A new playlist instance, or <code>null</code> if the format has been recognized, but the playlist is malformed.
-   * @throws NullPointerException if <code>url</code> is <code>null</code>.
-   * @throws IOException          if an I/O exception occurs.
+   * @return A new playlist instance, or <code>null</code> if no provider handles the file extension, or reads the playlist.
+   * @throws NullPointerException if <code>playlistPath</code> is <code>null</code>.
+   * @throws IOException          if an I/O exception occurs, or if the playlist is not in the format of its file extension.
    * @see SpecificPlaylistProvider#readFrom
    * @see #readFrom(File)
    * @see java.nio.file.Files#newInputStream(Path, OpenOption...)
    */
   public SpecificPlaylist readFrom(Path playlistPath, OpenOption... options) throws IOException {
     List<SpecificPlaylistProvider> playlistProviders = this.findProvidersByExtension(playlistPath);
+    IOException failure = null;
     for (SpecificPlaylistProvider playlistProvider : playlistProviders) {
       try (InputStream is = Files.newInputStream(playlistPath, options)) {
         try {
           SpecificPlaylist specificPlaylist = playlistProvider.readFrom(is);
           if (specificPlaylist != null)
             return specificPlaylist;
-        } catch (IOException e) {
-          throw new IOException(String.format("Failed to read playlist using provider-id=%s: \"%s\"", playlistProvider.getId(), playlistPath), e);
+        } catch (IOException | RuntimeException e) {
+          // A provider rejects a playlist which is not in its format with an unchecked exception: the next provider is tried
+          final IOException providerFailure = new IOException(String.format("Failed to read playlist using provider-id=%s: \"%s\"", playlistProvider.getId(), playlistPath), e);
+          if (failure == null) {
+            failure = providerFailure;
+          } else {
+            failure.addSuppressed(providerFailure);
+          }
         }
       }
+    }
+    if (failure != null) {
+      throw failure;
     }
     return null;
   }
