@@ -196,6 +196,23 @@ public class TextPlaylistEncodingTests {
     assertArrayEquals(original, write(playlist), "Bytes written");
   }
 
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("The byte order of a PLP playlist is detected with many characters of which the low byte is zero")
+  @CsvSource({"UTF-16LE", "UTF-16BE"})
+  public void detectByteOrderOfPlp(final String charsetName) throws IOException {
+    final Charset encoding = Charset.forName(charsetName);
+    final StringBuilder location = new StringBuilder();
+    for (int i = 0; i < 64; i++) {
+      location.append('\u4E00');
+    }
+    location.append(".mp3");
+
+    final AbstractTextPlaylist playlist = read("plp", bytes(text("plp", location.toString()), encoding, false));
+
+    assertEquals(encoding, playlist.getTextEncoding(), "Text encoding");
+    assertEquals(location.toString(), ((Media) playlist.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
+  }
+
   /**
    * Sets the text encoding of a playlist format, and gives the one it had.
    */

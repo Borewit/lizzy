@@ -87,7 +87,7 @@ public final class PlaylistTextReader {
    * <ul>
    * <li>UTF-8 by default: UTF-8, but ISO-8859-1 if the playlist is not valid UTF-8.
    * Reading text which is not UTF-8 as UTF-8 would replace every non-ASCII character.</li>
-   * <li>UTF-16 by default: UTF-16 in the byte order which the zero bytes of its ASCII characters tell.
+   * <li>UTF-16 by default: UTF-16 in the byte order which the zero byte of its first character tells, which is an ASCII character.
    * A playlist without any zero byte is not UTF-16, and is read as UTF-8, or as ISO-8859-1 if it is not valid UTF-8.</li>
    * <li>Otherwise the default text encoding.</li>
    * </ul>
@@ -98,26 +98,23 @@ public final class PlaylistTextReader {
    */
   public static Charset detectTextEncoding(final byte[] content, final Charset defaultEncoding) {
     if (isUtf16(defaultEncoding)) {
-      int evenZeros = 0;
-      int oddZeros = 0;
-      for (int i = 0; i < content.length; i++) {
-        if (content[i] == 0) {
-          if ((i & 1) == 0) {
-            evenZeros++;
-          } else {
-            oddZeros++;
-          }
-        }
-      }
-      if (evenZeros == 0 && oddZeros == 0) {
-        // Text of this kind of playlist has ASCII characters, which have a zero byte in UTF-16
-        return content.length == 0 ? defaultEncoding : isUtf8(content) ? StandardCharsets.UTF_8 : NOT_UTF8_ENCODING;
-      }
-      if (evenZeros == oddZeros) {
+      if (content.length < 2) {
         return defaultEncoding;
       }
-      // The high byte of an ASCII character is zero: it comes last in little-endian byte order
-      return oddZeros > evenZeros ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16BE;
+      // Such a playlist starts with an ASCII character, of which the high byte is zero in UTF-16
+      if (content[0] != 0 && content[1] == 0) {
+        return StandardCharsets.UTF_16LE;
+      }
+      if (content[0] == 0 && content[1] != 0) {
+        return StandardCharsets.UTF_16BE;
+      }
+      for (final byte b : content) {
+        if (b == 0) {
+          return defaultEncoding;
+        }
+      }
+      // Without any zero byte it is not UTF-16
+      return isUtf8(content) ? StandardCharsets.UTF_8 : NOT_UTF8_ENCODING;
     }
     if (!StandardCharsets.UTF_8.equals(defaultEncoding) || isUtf8(content)) {
       return defaultEncoding;
