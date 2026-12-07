@@ -67,10 +67,16 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
   private static final BigDecimal HALF_A_SECOND = new BigDecimal("0.5");
 
   /**
+   * The text encoding of a playlist which has no byte order mark, and is not valid UTF-8.
+   */
+  private static final Charset NOT_UTF8_ENCODING = StandardCharsets.ISO_8859_1;
+
+  /**
    * Reads a playlist.
    * The text encoding is taken from the byte order mark, if there is one.
    * Otherwise the playlist is read as UTF-8 if it holds non-ASCII characters and is valid UTF-8,
    * and with the default text encoding if not.
+   * A playlist which is not valid UTF-8 is not read as UTF-8: if that is the default text encoding, it is read as ISO-8859-1.
    * The playlist is an Extension M3U if it holds the <code>#EXTM3U</code> header, or an <code>#EXTINF</code> directive.
    *
    * @param m3uPlaylist     the playlist to fill.
@@ -95,8 +101,13 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     final Charset encoding;
     if (hasBom) {
       encoding = Charset.forName(bom.getCharsetName());
-    } else if (isNonAsciiUtf8(content)) {
+    } else if (isAscii(content)) {
+      encoding = defaultEncoding;
+    } else if (isUtf8(content)) {
       encoding = StandardCharsets.UTF_8;
+    } else if (StandardCharsets.UTF_8.equals(defaultEncoding)) {
+      // Reading it as UTF-8 would replace every non-ASCII character
+      encoding = NOT_UTF8_ENCODING;
     } else {
       encoding = defaultEncoding;
     }
@@ -242,24 +253,23 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     }
   }
 
+  private static boolean isAscii(final byte[] content) {
+    for (byte b : content) {
+      if (b < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
-   * Tests if the given content holds at least one non-ASCII character, and is valid UTF-8.
+   * Tests if the given content is valid UTF-8.
    * Text in a single byte encoding, like ISO-8859-1, with non-ASCII characters is almost never valid UTF-8.
    *
    * @param content the content to test.
-   * @return <code>true</code> if the content shall be read as UTF-8.
+   * @return <code>true</code> if the content can be read as UTF-8.
    */
-  private static boolean isNonAsciiUtf8(final byte[] content) {
-    boolean ascii = true;
-    for (byte b : content) {
-      if (b < 0) {
-        ascii = false;
-        break;
-      }
-    }
-    if (ascii) {
-      return false;
-    }
+  private static boolean isUtf8(final byte[] content) {
     try {
       StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
