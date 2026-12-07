@@ -105,6 +105,31 @@ public class M3uTextEncodingTests {
   }
 
   @Test
+  @DisplayName("Read .m3u8 which is not valid UTF-8 as ISO-8859-1, and write it as it was read")
+  public void readM3u8WhichIsNotUtf8() throws IOException {
+    final byte[] content = bytes(StandardCharsets.ISO_8859_1, latin1Path);
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(content)) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+
+    assertEquals(Arrays.asList(latin1Path), locations(m3u8), "Locations");
+    assertEquals(StandardCharsets.ISO_8859_1, m3u8.getTextEncoding(), "Text encoding");
+    assertArrayEquals(content, write(m3u8), "Content written");
+  }
+
+  @Test
+  @DisplayName("Read .m3u8 with ASCII characters only as UTF-8")
+  public void readAsciiM3u8() throws IOException {
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(bytes(StandardCharsets.US_ASCII, "C:\\Music\\song.mp3"))) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+
+    assertEquals(StandardCharsets.UTF_8, m3u8.getTextEncoding(), "Text encoding");
+  }
+
+  @Test
   @DisplayName("Write a new .m3u as ISO-8859-1")
   public void writeNewPlaylistAsIso88591() throws IOException {
     final M3U m3u = (M3U) new M3UProvider().toSpecificPlaylist(playlist(latin1Path));

@@ -6,11 +6,15 @@ import io.github.borewit.lizzy.util.TestUtil;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +30,20 @@ public class SpecificPlaylistFactoryTests {
     SpecificPlaylistFactory specificPlaylistFactory = SpecificPlaylistFactory.getInstance();
     // If this tests fails, ensure resources/META-INF.services/* are included as resources
     assertFalse(specificPlaylistFactory.getProviders().isEmpty(), "Factory should have providers loaded");
+  }
+
+  @Test
+  @DisplayName("An M3U playlist in ISO-8859-1 is read with its characters when the playlist format is found by trying the providers")
+  void readLatin1M3uByTryingProviders(@TempDir Path folder) throws IOException {
+    // No file extension of a playlist format: every provider is tried
+    final Path file = folder.resolve("playlist.txt");
+    Files.write(file, "#EXTM3U\ncaf\u00e9.mp3\n".getBytes(StandardCharsets.ISO_8859_1));
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
+    assertEquals("caf\u00e9.mp3", media.getSource().toString(), "Location");
   }
 
   @DisplayName("Read playlist formats")
