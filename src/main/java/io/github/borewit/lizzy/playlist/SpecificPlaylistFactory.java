@@ -48,7 +48,7 @@ public final class SpecificPlaylistFactory {
   /**
    * The singleton instance.
    */
-  private static SpecificPlaylistFactory _instance = null;
+  private static volatile SpecificPlaylistFactory _instance = null;
 
   /**
    * Returns the unique class instance.
@@ -71,6 +71,17 @@ public final class SpecificPlaylistFactory {
   private final ServiceLoader<SpecificPlaylistProvider> _serviceLoader;
 
   /**
+   * The playlist providers, in the order in which they are tried.
+   * A service loader is not safe for use by multiple threads: the providers are loaded once, into a list which is not changed.
+   */
+  private volatile List<SpecificPlaylistProvider> _providers;
+
+  /**
+   * The number of playlist providers which cannot be loaded, after which loading is given up.
+   */
+  private static final int MAX_PROVIDER_FAILURES = 100;
+
+  /**
    * The logger attached to this provider factory.
    */
   private final Logger logger = LogManager.getLogger(SpecificPlaylistFactory.class);
@@ -80,6 +91,7 @@ public final class SpecificPlaylistFactory {
    */
   private SpecificPlaylistFactory() {
     _serviceLoader = ServiceLoader.load(SpecificPlaylistProvider.class);
+    _providers = loadProviders();
   }
 
   /**
@@ -87,7 +99,30 @@ public final class SpecificPlaylistFactory {
    * If new providers are added after the instantiation of this factory, you will need to call this method manually.
    */
   public void reloadProviders() {
-    _serviceLoader.reload();
+    synchronized (_serviceLoader) {
+      _serviceLoader.reload();
+      _providers = loadProviders();
+    }
+  }
+
+  private List<SpecificPlaylistProvider> loadProviders() {
+    synchronized (_serviceLoader) {
+      final List<SpecificPlaylistProvider> providers = new ArrayList<>();
+      final Iterator<SpecificPlaylistProvider> services = _serviceLoader.iterator();
+      // A provider which cannot be loaded is left out, the others are still used
+      for (int failures = 0; failures < MAX_PROVIDER_FAILURES; ) {
+        try {
+          if (!services.hasNext()) {
+            break;
+          }
+          providers.add(services.next());
+        } catch (ServiceConfigurationError e) {
+          failures++;
+          logger.warn("A playlist provider cannot be loaded: " + e);
+        }
+      }
+      return Collections.unmodifiableList(providers);
+    }
   }
 
   /**
@@ -145,7 +180,7 @@ public final class SpecificPlaylistFactory {
   public SpecificPlaylist readFrom(final URL url) throws IOException {
     SpecificPlaylist ret = null;
 
-    for (SpecificPlaylistProvider service : _serviceLoader) {
+    for (SpecificPlaylistProvider service : _providers) {
       final URLConnection urlConnection = url.openConnection(); //  Throws NullPointerException if url is null. May throw IOException.
       urlConnection.setAllowUserInteraction(false); // Shall not throw IllegalStateException.
       urlConnection.setConnectTimeout(10000); // Shall not throw IllegalArgumentException.
@@ -217,7 +252,7 @@ public final class SpecificPlaylistFactory {
   public SpecificPlaylistProvider findProviderById(final String id) {
     SpecificPlaylistProvider ret = null;
 
-    for (SpecificPlaylistProvider service : _serviceLoader) {
+    for (SpecificPlaylistProvider service : _providers) {
       if (id.equalsIgnoreCase(service.getId())) // Throws NullPointerException if id is null.
       {
         ret = service;
@@ -253,7 +288,7 @@ public final class SpecificPlaylistFactory {
     final String name = filename.toLowerCase(Locale.ENGLISH); // Throws NullPointerException if filename is null.
 
 
-    for (SpecificPlaylistProvider service : _serviceLoader) {
+    for (SpecificPlaylistProvider service : _providers) {
       final ContentType[] types = service.getContentTypes();
 
       for (ContentType type : types) {
@@ -275,12 +310,6 @@ public final class SpecificPlaylistFactory {
    * @since 0.2.0
    */
   public List<SpecificPlaylistProvider> getProviders() {
-    final ArrayList<SpecificPlaylistProvider> ret = new ArrayList<SpecificPlaylistProvider>();
-
-    for (SpecificPlaylistProvider service : _serviceLoader) {
-      ret.add(service);
-    }
-
-    return ret;
+    return new ArrayList<>(_providers);
   }
 }

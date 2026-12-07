@@ -18,10 +18,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -130,6 +135,40 @@ public class SpecificPlaylistFactoryTests {
   @DisplayName("A playlist file which does not exist is reported as such")
   void readMissingFile(@TempDir Path folder) {
     assertThrows(NoSuchFileException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(folder.resolve("missing.m3u")));
+  @Test
+  @DisplayName("The factory can be used by several threads at the same time")
+  void useFromSeveralThreads() throws Exception {
+    final SpecificPlaylistFactory factory = SpecificPlaylistFactory.getInstance();
+    final List<String> expected = providerIds(factory);
+    final ExecutorService executor = Executors.newFixedThreadPool(8);
+    try {
+      final List<Future<Boolean>> results = new ArrayList<>();
+      for (int thread = 0; thread < 8; thread++) {
+        final boolean reload = thread == 0;
+        results.add(executor.submit(() -> {
+          for (int i = 0; i < 500; i++) {
+            if (reload && i % 50 == 0) {
+              factory.reloadProviders();
+            }
+            if (!expected.equals(providerIds(factory))
+              || factory.findProviderById("m3u") == null
+              || factory.findProvidersByExtension("playlist.pls").size() != 1) {
+              return false;
+            }
+          }
+          return true;
+        }));
+      }
+      for (Future<Boolean> result : results) {
+        assertTrue(result.get(60, TimeUnit.SECONDS), "Providers found");
+      }
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  private static List<String> providerIds(final SpecificPlaylistFactory factory) {
+    return factory.getProviders().stream().map(SpecificPlaylistProvider::getId).collect(Collectors.toList());
   }
 
   @DisplayName("Read playlist formats")
