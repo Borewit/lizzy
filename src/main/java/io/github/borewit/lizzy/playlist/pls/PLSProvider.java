@@ -40,6 +40,7 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * A text playlist similar to .ini (program settings) files.
@@ -128,7 +129,7 @@ public class PLSProvider implements SpecificPlaylistProvider {
           break;
         }
 
-        String key = line.substring(0, idx).trim().toLowerCase(); // Shall not throw IndexOutOfBoundsException.
+        String key = line.substring(0, idx).trim().toLowerCase(Locale.ROOT); // Shall not throw IndexOutOfBoundsException.
         final String value = line.substring(idx + 1).trim(); // Shall not throw IndexOutOfBoundsException.
 
         if ("numberofentries".equals(key)) {

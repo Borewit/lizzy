@@ -3,6 +3,8 @@ package io.github.borewit.lizzy.playlist.smil20.xml;
 import io.github.borewit.lizzy.lang.StringUtils;
 import jakarta.xml.bind.annotation.adapters.XmlAdapter;
 
+import java.util.Locale;
+
 public class DurationValueXmlAdapter extends XmlAdapter<String, Long> {
   private static String INDEFINITE = "indefinite";
 
@@ -197,7 +199,7 @@ public class DurationValueXmlAdapter extends XmlAdapter<String, Long> {
 
       case 1: // Timecount-value ::= Timecount ("." Fraction)? (Metric)?
       {
-        String input = array[0].toLowerCase(); // Default value.
+        String input = array[0].toLowerCase(Locale.ROOT); // Default value.
         float multiplier = 1000f; // Default value.
 
         if (input.endsWith("h")) {
