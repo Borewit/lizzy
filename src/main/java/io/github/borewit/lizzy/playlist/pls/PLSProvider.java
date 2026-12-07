@@ -30,13 +30,13 @@ import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.playlist.m3u.Resource;
+import io.github.borewit.lizzy.playlist.internal.PlaylistTextReader;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -94,7 +94,8 @@ public class PLSProvider implements SpecificPlaylistProvider {
 
   @Override
   public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
-    final BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, TextEncoding)); // Throws NullPointerException if in is null. May throw UnsupportedEncodingException, IOException.
+    // A byte order mark tells the text encoding, and is not part of the first line
+    final BufferedReader reader = PlaylistTextReader.open(inputStream, TextEncoding); // Throws NullPointerException if in is null. May throw IOException.
 
     PLS ret = new PLS();
     ret.setProvider(this);
