@@ -90,7 +90,10 @@ public class MPCPLProvider implements SpecificPlaylistProvider {
 
     MPCPL ret = new MPCPL();
     ret.setProvider(this);
-    ret.setTextEncoding(text.getTextEncoding());
+    if (text.getTextEncoding().canEncode()) {
+      // Otherwise the playlist is written in the text encoding of the playlist format
+      ret.setTextEncoding(text.getTextEncoding());
+    }
     ret.setByteOrderMark(text.hasByteOrderMark());
 
     String line;

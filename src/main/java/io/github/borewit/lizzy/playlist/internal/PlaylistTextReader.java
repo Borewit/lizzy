@@ -106,8 +106,11 @@ public final class PlaylistTextReader {
   /**
    * Tests if the given content is valid UTF-8.
    * Text in a single byte encoding, like ISO-8859-1, with non-ASCII characters is almost never valid UTF-8.
+   *
+   * @param content the bytes of a text.
+   * @return <code>true</code> if the content is read as UTF-8.
    */
-  private static boolean isUtf8(final byte[] content) {
+  public static boolean isUtf8(final byte[] content) {
     try {
       StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)

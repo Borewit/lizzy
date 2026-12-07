@@ -1,6 +1,9 @@
 package io.github.borewit.lizzy.playlist;
 
 import io.github.borewit.lizzy.content.Content;
+import io.github.borewit.lizzy.playlist.mpcpl.MPCPLProvider;
+import io.github.borewit.lizzy.playlist.plp.PLPProvider;
+import io.github.borewit.lizzy.playlist.pls.PLSProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -103,6 +106,77 @@ public class TextPlaylistEncodingTests {
     final Charset readOnly = Charset.forName("ISO-2022-CN");
 
     assertThrows(IllegalArgumentException.class, () -> playlist.setTextEncoding(readOnly));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A playlist in ISO-8859-1 which would be read back as UTF-8 is written as UTF-8")
+  @CsvSource({"pls", "mpcpl"})
+  public void writeTextWhichLooksLikeUtf8(final String providerId) throws IOException {
+    // In ISO-8859-1 these two characters are the bytes of an e with acute accent in UTF-8
+    final String location = "\u00C3\u00A9.mp3";
+    final AbstractTextPlaylist playlist = read(providerId, bytes(text(providerId, LATIN_LOCATION), StandardCharsets.ISO_8859_1, false));
+    final Playlist generic = new Playlist();
+    generic.getRootSequence().addComponent(new Media(new Content(location)));
+    final AbstractTextPlaylist edited = (AbstractTextPlaylist) playlist.getProvider().toSpecificPlaylist(generic);
+    edited.setTextEncoding(playlist.getTextEncoding());
+
+    final Playlist readBack = read(providerId, write(edited)).toPlaylist();
+
+    assertEquals(location, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A new playlist is written as the text encoding of its format writes it, with its byte order mark")
+  @CsvSource({"pls", "mpcpl", "plp"})
+  public void writeNewPlaylistWithEncoderByteOrderMark(final String providerId) throws IOException {
+    final Playlist generic = new Playlist();
+    generic.getRootSequence().addComponent(new Media(new Content(LATIN_LOCATION)));
+    final Charset previous = formatEncoding(providerId, StandardCharsets.UTF_16);
+    try {
+      final byte[] written = write(SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic));
+
+      assertTrue(startsWith(written, new byte[] {(byte) 0xFE, (byte) 0xFF}), "Byte order mark of the encoder");
+    } finally {
+      formatEncoding(providerId, previous);
+    }
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A playlist can be read in a text encoding which cannot be used for writing")
+  @CsvSource({"pls", "mpcpl", "plp"})
+  public void readInReadOnlyTextEncoding(final String providerId) throws IOException {
+    final Charset previous = formatEncoding(providerId, Charset.forName("ISO-2022-CN"));
+    try {
+      final AbstractTextPlaylist playlist = read(providerId, text(providerId, "song.mp3").getBytes(StandardCharsets.US_ASCII));
+
+      assertNull(playlist.getTextEncoding(), "Text encoding");
+      assertEquals(1, playlist.toPlaylist().getRootSequence().getComponentsNumber(), "Number of entries");
+    } finally {
+      formatEncoding(providerId, previous);
+    }
+  }
+
+  /**
+   * Sets the text encoding of a playlist format, and gives the one it had.
+   */
+  private static Charset formatEncoding(final String providerId, final Charset encoding) {
+    final Charset previous;
+    switch (providerId) {
+      case "pls":
+        previous = PLSProvider.TextEncoding;
+        PLSProvider.TextEncoding = encoding;
+        return previous;
+      case "mpcpl":
+        previous = MPCPLProvider.TextEncoding;
+        MPCPLProvider.TextEncoding = encoding;
+        return previous;
+      case "plp":
+        previous = PLPProvider.TextEncoding;
+        PLPProvider.TextEncoding = encoding;
+        return previous;
+      default:
+        throw new IllegalArgumentException(providerId);
+    }
   }
 
   private static String text(final String providerId, final String location) {

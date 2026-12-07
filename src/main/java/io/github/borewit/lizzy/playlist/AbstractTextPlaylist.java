@@ -1,5 +1,7 @@
 package io.github.borewit.lizzy.playlist;
 
+import io.github.borewit.lizzy.playlist.internal.PlaylistTextReader;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
@@ -70,7 +72,7 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
 
   /**
    * Writes the text of this playlist, in its text encoding.
-   * Text which cannot be represented in it, is written in the text encoding of the playlist format.
+   * Text which cannot be represented in it, or which would be read back as other text, is written in the text encoding of the playlist format.
    *
    * @param out             the stream to write to. Shall not be <code>null</code>.
    * @param text            the text of this playlist.
@@ -78,13 +80,31 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
    * @throws IOException if any I/O error occurs.
    */
   protected void writeText(final OutputStream out, final String text, final Charset defaultEncoding) throws IOException {
+    out.write(encode(text, defaultEncoding));
+    out.flush();
+  }
+
+  private byte[] encode(final String text, final Charset defaultEncoding) {
+    if (textEncoding == null && !byteOrderMark) {
+      // A playlist which has not been read: as the text encoding of the playlist format writes it
+      return text.getBytes(defaultEncoding);
+    }
     Charset encoding = withoutOwnByteOrderMark(textEncoding == null ? defaultEncoding : textEncoding);
     if (!encoding.newEncoder().canEncode(text)) {
       encoding = withoutOwnByteOrderMark(defaultEncoding);
     }
-    final boolean withByteOrderMark = byteOrderMark && encoding.name().toUpperCase(Locale.ROOT).contains("UTF-");
-    out.write((withByteOrderMark ? BYTE_ORDER_MARK + text : text).getBytes(encoding));
-    out.flush();
+    final boolean unicode = isUnicode(encoding);
+    final byte[] bytes = (byteOrderMark && unicode ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
+    if (!unicode && StandardCharsets.UTF_8.equals(defaultEncoding) && PlaylistTextReader.isUtf8(bytes)
+      && !new String(bytes, StandardCharsets.UTF_8).equals(text)) {
+      // These bytes are valid UTF-8 as well, and would be read back as other text
+      return text.getBytes(StandardCharsets.UTF_8);
+    }
+    return bytes;
+  }
+
+  private static boolean isUnicode(final Charset encoding) {
+    return encoding.name().toUpperCase(Locale.ROOT).contains("UTF-");
   }
 
   /**
