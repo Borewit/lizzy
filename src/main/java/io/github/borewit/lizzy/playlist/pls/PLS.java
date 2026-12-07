@@ -31,7 +31,7 @@ import io.github.borewit.lizzy.playlist.m3u.Resource;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,7 +60,7 @@ import java.util.List;
  * @author Christophe Delory
  * @version $Revision: 91 $
  */
-public class PLS implements SpecificPlaylist {
+public class PLS extends AbstractTextPlaylist {
   /**
    * The provider of this specific playlist.
    */
@@ -83,7 +83,8 @@ public class PLS implements SpecificPlaylist {
   @Override
   public void writeTo(final OutputStream out) throws IOException {
 
-    final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, PLSProvider.TextEncoding)); // Throws NullPointerException if out is null. May throw UnsupportedEncodingException.
+    final StringWriter text = new StringWriter();
+    final BufferedWriter writer = new BufferedWriter(text);
 
     writer.write("[Playlist]"); // May throw IOException.
     writer.newLine(); // May throw IOException.
@@ -125,6 +126,9 @@ public class PLS implements SpecificPlaylist {
     writer.newLine(); // May throw IOException.
 
     writer.flush(); // May throw IOException.
+
+    // In the text encoding this playlist has been read in, if any
+    writeText(out, text.toString(), PLSProvider.TextEncoding); // Throws NullPointerException if out is null. May throw IOException.
   }
 
   @Override

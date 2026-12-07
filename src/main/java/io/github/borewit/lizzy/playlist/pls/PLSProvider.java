@@ -96,10 +96,16 @@ public class PLSProvider implements SpecificPlaylistProvider {
   @Override
   public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
     // A byte order mark tells the text encoding, and is not part of the first line
-    final BufferedReader reader = PlaylistTextReader.open(inputStream, TextEncoding); // Throws NullPointerException if in is null. May throw IOException.
+    final PlaylistTextReader text = PlaylistTextReader.read(inputStream, TextEncoding); // Throws NullPointerException if in is null. May throw IOException.
+    final BufferedReader reader = text.getReader();
 
     PLS ret = new PLS();
     ret.setProvider(this);
+    if (text.getTextEncoding().canEncode()) {
+      // Otherwise the playlist is written in the text encoding of the playlist format
+      ret.setTextEncoding(text.getTextEncoding());
+    }
+    ret.setByteOrderMark(text.hasByteOrderMark());
 
     String line;
     boolean magicFound = false;
