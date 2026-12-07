@@ -469,11 +469,14 @@ public class Content {
   private static URI windowsPathToUri(final String path) {
     // Resolved here: normalizing the URI would take the drive for a folder, and leave it out for C:/../a.mp3
     final Deque<String> segments = new ArrayDeque<>();
-    for (final String segment : path.substring(2).split("[\\\\/]")) {
+    // A path which ends with a separator, or with a segment which is not a name, is a folder
+    boolean folder = true;
+    for (final String segment : path.substring(2).split("[\\\\/]", -1)) {
+      folder = segment.isEmpty() || ".".equals(segment) || "..".equals(segment);
       if ("..".equals(segment)) {
         // The parent of the root of a drive is that root
         segments.pollLast();
-      } else if (!segment.isEmpty() && !".".equals(segment)) {
+      } else if (!folder) {
         segments.addLast(segment);
       }
     }
@@ -481,8 +484,7 @@ public class Content {
     for (final String segment : segments) {
       uriPath.append('/').append(segment);
     }
-    final char last = path.charAt(path.length() - 1);
-    if (segments.isEmpty() || last == '/' || last == '\\') {
+    if (folder) {
       uriPath.append('/');
     }
     try {
