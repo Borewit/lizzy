@@ -106,6 +106,18 @@ public class SpecificPlaylistFactoryTests {
   }
 
   @Test
+  @DisplayName("A document for which the provider of its file extension gives no playlist is reported as an IOException")
+  void reportNoPlaylist(@TempDir Path folder) throws IOException {
+    // The SMIL provider gives no playlist for another XML document, without failing
+    final Path file = folder.resolve("playlist.smil");
+    Files.write(file, "<html xmlns=\"http://www.w3.org/2001/SMIL20/Language\"/>".getBytes(StandardCharsets.UTF_8));
+
+    final IOException exception = assertThrows(IOException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(file));
+
+    assertTrue(exception.getMessage().contains("playlist.smil"), exception.getMessage());
+  }
+
+  @Test
   @DisplayName("A file extension which no provider handles gives no playlist")
   void readUnknownExtension(@TempDir Path folder) throws IOException {
     final Path file = folder.resolve("playlist.unknown");

@@ -95,9 +95,9 @@ public final class SpecificPlaylistFactory {
    *
    * @param playlistPath Path to playlist contents. Shall not be <code>null</code>.
    * @param options      Options passed to java.nio.file.Files.newInputStream()
-   * @return A new playlist instance, or <code>null</code> if no provider handles the file extension, or reads the playlist.
+   * @return A new playlist instance, or <code>null</code> if no provider handles the file extension.
    * @throws NullPointerException if <code>playlistPath</code> is <code>null</code>.
-   * @throws IOException          if an I/O exception occurs, or if the playlist is not in the format of its file extension.
+   * @throws IOException          if an I/O exception occurs, or if no provider of the file extension reads the playlist.
    * @see SpecificPlaylistProvider#readFrom
    * @see #readFrom(File)
    * @see java.nio.file.Files#newInputStream(Path, OpenOption...)
@@ -124,6 +124,10 @@ public final class SpecificPlaylistFactory {
     }
     if (failure != null) {
       throw failure;
+    }
+    if (!playlistProviders.isEmpty()) {
+      // A provider gives no playlist, without failing, for a document which is not in its format
+      throw new IOException(String.format("Not a playlist in the format of its file extension: \"%s\"", playlistPath));
     }
     return null;
   }
