@@ -46,6 +46,35 @@ public class SpecificPlaylistFactoryTests {
     assertEquals("caf\u00e9.mp3", media.getSource().toString(), "Location");
   }
 
+  @Test
+  @DisplayName("A JSPF playlist is read as JSPF when the playlist format is found by trying the providers")
+  void readJspfByTryingProviders(@TempDir Path folder) throws IOException {
+    // No file extension of a playlist format: every provider is tried
+    final Path file = folder.resolve("playlist.txt");
+    Files.copy(TestUtil.sampleFolderPath.resolve("jspf").resolve("playlist.jspf"), file);
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    assertEquals("jspf", specificPlaylist.getProvider().getId(), "Playlist format");
+    final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
+    assertEquals("http://example.com/track1", media.getSource().toString(), "Location");
+  }
+
+  @Test
+  @DisplayName("An M3U8 playlist is not read as JSPF when the playlist format is found by trying the providers")
+  void readM3u8ByTryingProviders(@TempDir Path folder) throws IOException {
+    final Path file = folder.resolve("playlist.txt");
+    Files.write(file, "#EXTM3U\n\u0416.mp3\n".getBytes(StandardCharsets.UTF_8));
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    assertEquals("m3u8", specificPlaylist.getProvider().getId(), "Playlist format");
+    final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
+    assertEquals("\u0416.mp3", media.getSource().toString(), "Location");
+  }
+
   @DisplayName("Read playlist formats")
   @ParameterizedTest
   @ValueSource(strings = {"pla", "asx", "b4s", "wpl", "smil", "rss", "atom", "xspf", "rmp", "plist", "pls", "mpcpl", "plp", "m3u"})
