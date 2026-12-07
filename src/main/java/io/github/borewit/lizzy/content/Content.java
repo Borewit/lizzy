@@ -140,10 +140,15 @@ public class Content {
         URI uri = null;
 
         if (_url == null) {
-          try {
-            uri = new URI(_urlString); // May throw URISyntaxException.
-          } catch (URISyntaxException e) {
-            uri = null;
+          if (isWindowsPath(_urlString)) {
+            // The drive letter is not a URI scheme
+            uri = windowsPathToUri(_urlString);
+          } else {
+            try {
+              uri = new URI(_urlString); // May throw URISyntaxException.
+            } catch (URISyntaxException e) {
+              uri = null;
+            }
           }
 
           if ((uri == null) || !uri.isAbsolute()) {
@@ -187,7 +192,7 @@ public class Content {
         try {
           _url = new URL(_urlString); // May throw MalformedURLException.
         } catch (MalformedURLException e) {
-          _uri = new File(_urlString).toURI().normalize(); // May throw SecurityException.
+          _uri = (isWindowsPath(_urlString) ? windowsPathToUri(_urlString) : new File(_urlString).toURI()).normalize(); // May throw SecurityException.
           _url = _uri.toURL(); // May throw IllegalArgumentException, MalformedURLException.
         }
       }
@@ -444,6 +449,30 @@ public class Content {
    * @return <code>true</code> if this object is the same as the <code>obj</code> argument; <code>false</code> otherwise.
    * @see #toString
    */
+  /**
+   * Tests if a location is a Windows path with a drive letter, like <code>C:\\music\\a.mp3</code> or <code>C:/music/a.mp3</code>.
+   */
+  private static boolean isWindowsPath(final String location) {
+    if (location.length() < 3 || location.charAt(1) != ':') {
+      return false;
+    }
+    final char drive = location.charAt(0);
+    final char separator = location.charAt(2);
+    return ((drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z')) && (separator == '\\' || separator == '/');
+  }
+
+  /**
+   * Gives the <code>file:</code> URI of a Windows path with a drive letter, which does not depend on the machine.
+   */
+  private static URI windowsPathToUri(final String path) {
+    try {
+      // Characters which are not allowed in a URI are quoted
+      return new URI("file", null, "/" + path.replace('\\', '/'), null);
+    } catch (URISyntaxException e) {
+      return new File(path).toURI();
+    }
+  }
+
   @Override
   public boolean equals(final Object obj) {
     return obj != null && _urlString.equals(obj.toString());
