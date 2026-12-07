@@ -30,7 +30,7 @@ import io.github.borewit.lizzy.playlist.*;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,7 +41,7 @@ import java.util.List;
  * @version $Revision: 91 $
  * @since 0.3.0
  */
-public class MPCPL implements SpecificPlaylist {
+public class MPCPL extends AbstractTextPlaylist {
   /**
    * The provider of this specific playlist.
    */
@@ -63,7 +63,8 @@ public class MPCPL implements SpecificPlaylist {
 
   @Override
   public void writeTo(final OutputStream out) throws IOException {
-    final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, MPCPLProvider.TextEncoding)); // Throws NullPointerException if out is null. May throw UnsupportedEncodingException.
+    final StringWriter text = new StringWriter();
+    final BufferedWriter writer = new BufferedWriter(text);
 
     writer.write("MPCPLAYLIST"); // May throw IOException.
     writer.newLine(); // May throw IOException.
@@ -92,6 +93,9 @@ public class MPCPL implements SpecificPlaylist {
     }
 
     writer.flush(); // May throw IOException.
+
+    // In the text encoding this playlist has been read in, if any
+    writeText(out, text.toString(), MPCPLProvider.TextEncoding); // Throws NullPointerException if out is null. May throw IOException.
   }
 
   @Override

@@ -25,21 +25,43 @@ public final class PlaylistTextReader {
    */
   private static final Charset NOT_UTF8_ENCODING = StandardCharsets.ISO_8859_1;
 
-  private PlaylistTextReader() {
+  private final BufferedReader reader;
+
+  private final Charset textEncoding;
+
+  private final boolean byteOrderMark;
+
+  private PlaylistTextReader(final BufferedReader reader, final Charset textEncoding, final boolean byteOrderMark) {
+    this.reader = reader;
+    this.textEncoding = textEncoding;
+    this.byteOrderMark = byteOrderMark;
   }
 
   /**
    * Opens a reader for the text of a playlist.
+   *
+   * @param inputStream     the playlist. Shall not be <code>null</code>.
+   * @param defaultEncoding the text encoding of a playlist without byte order mark. Shall not be <code>null</code>.
+   * @return a reader of the text, without byte order mark.
+   * @throws IOException if reading the first bytes of the playlist fails.
+   * @see #read(InputStream, Charset)
+   */
+  public static BufferedReader open(final InputStream inputStream, final Charset defaultEncoding) throws IOException {
+    return read(inputStream, defaultEncoding).getReader();
+  }
+
+  /**
+   * Opens the text of a playlist.
    * A byte order mark at the start tells the text encoding, and is left out of the text.
    * A playlist without byte order mark is read in the default text encoding.
    * If that is UTF-8, and the playlist is not valid UTF-8, it is read as ISO-8859-1.
    *
    * @param inputStream     the playlist. Shall not be <code>null</code>.
    * @param defaultEncoding the text encoding of a playlist without byte order mark. Shall not be <code>null</code>.
-   * @return a reader of the text, without byte order mark.
+   * @return the text of the playlist, with the text encoding it is read in.
    * @throws IOException if reading the first bytes of the playlist fails.
    */
-  public static BufferedReader open(final InputStream inputStream, final Charset defaultEncoding) throws IOException {
+  public static PlaylistTextReader read(final InputStream inputStream, final Charset defaultEncoding) throws IOException {
     final BOMInputStream bomInputStream;
     try {
       bomInputStream = AbstractPlaylistProvider.wrapInBomStream(inputStream);
@@ -48,14 +70,37 @@ public final class PlaylistTextReader {
       throw e.getCause();
     }
     if (bomInputStream.hasBOM()) {
-      return new BufferedReader(new InputStreamReader(bomInputStream, Charset.forName(bomInputStream.getBOM().getCharsetName())));
+      final Charset encoding = Charset.forName(bomInputStream.getBOM().getCharsetName());
+      return new PlaylistTextReader(new BufferedReader(new InputStreamReader(bomInputStream, encoding)), encoding, true);
     }
     if (!StandardCharsets.UTF_8.equals(defaultEncoding)) {
-      return new BufferedReader(new InputStreamReader(bomInputStream, defaultEncoding));
+      return new PlaylistTextReader(new BufferedReader(new InputStreamReader(bomInputStream, defaultEncoding)), defaultEncoding, false);
     }
     // Reading text which is not UTF-8 as UTF-8 would replace every non-ASCII character
     final byte[] content = bomInputStream.readAllBytes();
-    return new BufferedReader(new StringReader(new String(content, isUtf8(content) ? StandardCharsets.UTF_8 : NOT_UTF8_ENCODING)));
+    final Charset encoding = isUtf8(content) ? StandardCharsets.UTF_8 : NOT_UTF8_ENCODING;
+    return new PlaylistTextReader(new BufferedReader(new StringReader(new String(content, encoding))), encoding, false);
+  }
+
+  /**
+   * @return a reader of the text, without byte order mark.
+   */
+  public BufferedReader getReader() {
+    return reader;
+  }
+
+  /**
+   * @return the text encoding the playlist is read in.
+   */
+  public Charset getTextEncoding() {
+    return textEncoding;
+  }
+
+  /**
+   * @return <code>true</code> if the playlist starts with a byte order mark.
+   */
+  public boolean hasByteOrderMark() {
+    return byteOrderMark;
   }
 
   /**
