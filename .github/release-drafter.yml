@@ -18,7 +18,7 @@ categories:
       - bug
   - title: 🔧 Under the hood
     labels:
-      - debt
+      - technical debt
   - title: ⬆️ Dependencies
     labels:
       - dependencies
