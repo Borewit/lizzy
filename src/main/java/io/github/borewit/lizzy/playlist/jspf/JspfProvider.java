@@ -70,6 +70,10 @@ public class JspfProvider implements SpecificPlaylistProvider {
   public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
     ObjectMapper objectMapper = new ObjectMapper();
     JsonJspfPlaylist jsonJspfPlaylist = objectMapper.readValue(inputStream, JsonJspfPlaylist.class);
+    if (jsonJspfPlaylist == null) {
+      // The JSON literal null is not a JSPF playlist
+      return null;
+    }
     return new JspfPlaylist(this, jsonJspfPlaylist);
   }
 
