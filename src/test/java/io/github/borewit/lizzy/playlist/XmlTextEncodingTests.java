@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("Text encoding of XML playlists")
@@ -49,6 +50,33 @@ public class XmlTextEncodingTests {
     final String xml = "<?xml version='1.0' encoding='" + charsetName + "'?>\n" + xspf(LATIN_LOCATION);
 
     assertEquals(LATIN_LOCATION, readLocation(new XspfProvider(), xml.getBytes(Charset.forName(charsetName))));
+  }
+
+  @ParameterizedTest(name = "{0}, byte order mark: {2}")
+  @DisplayName("A text encoding may be declared by an alias the XML parser does not know")
+  @CsvSource({
+    "UTF8, UTF-8, false",
+    "UTF8, UTF-8, true",
+    "Cp1252, windows-1252, false",
+    "ISO8859_1, ISO-8859-1, false",
+    "UTF16, UTF-16, true",
+    "UTF16, UTF-16LE, false",
+    "Cp1140, IBM01140, false",
+  })
+  public void readDeclaredAlias(final String alias, final String charsetName, final boolean byteOrderMark) throws IOException {
+    final Charset charset = Charset.forName(charsetName);
+    final String bom = byteOrderMark && charset.equals(StandardCharsets.UTF_8) ? "\uFEFF" : "";
+    final String xml = bom + "<?xml version=\"1.0\" encoding=\"" + alias + "\"?>" + xspf(LATIN_LOCATION);
+
+    assertEquals(LATIN_LOCATION, readLocation(new XspfProvider(), xml.getBytes(charset)));
+  }
+
+  @Test
+  @DisplayName("A declared text encoding which is not known is reported")
+  public void readUnknownDeclaredEncoding() {
+    final String xml = "<?xml version=\"1.0\" encoding=\"no-such-encoding\"?>" + xspf(LATIN_LOCATION);
+
+    assertThrows(IOException.class, () -> new XspfProvider().readFrom(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))));
   }
 
   @Test

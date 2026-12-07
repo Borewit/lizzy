@@ -6,12 +6,13 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
@@ -38,6 +39,11 @@ public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
   private static final String EBCDIC = "IBM037";
 
   private static final Pattern ENCODING_ATTRIBUTE = Pattern.compile("[ \\t\\r\\n]encoding[ \\t\\r\\n]*=");
+
+  /**
+   * The encoding attribute of an XML declaration, with the name of the text encoding as its second group.
+   */
+  private static final Pattern DECLARED_ENCODING = Pattern.compile("[ \\t\\r\\n]encoding[ \\t\\r\\n]*=[ \\t\\r\\n]*([\"'])([A-Za-z][A-Za-z0-9._-]*)\\1");
 
   public JaxbPlaylistProvider(Class<T> xmlClass) {
     super(defaultXmlTextEncoding);
@@ -103,14 +109,17 @@ public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
       throw new XMLStreamException(e);
     }
 
-    // The XML parser of the JDK does not detect UTF-32
-    final String utf32 = utf32Encoding(head);
-    if (utf32 != null) {
-      return xmlInputFactory.createXMLStreamReader(markable, utf32);
+    // The XML parser of the JDK does not detect UTF-32, and rejects a declared name like UTF8 or Cp1252 which is not in its own list
+    final String told = toldEncoding(head);
+    if (told != null) {
+      return xmlInputFactory.createXMLStreamReader(markable, told);
     }
 
-    // Passing a text encoding overrules the one the playlist declares
-    return tellsTextEncoding(head) ? xmlInputFactory.createXMLStreamReader(markable) : xmlInputFactory.createXMLStreamReader(markable, encoding);
+    // Passing a text encoding overrules the one the playlist declares: a declared encoding which is not known is left to the XML parser to report
+    // The same goes for a declaration which does not end within the bytes looked at: it may still declare an encoding
+    return tellsTextEncoding(head) || isUnfinishedXmlDeclaration(head)
+      ? xmlInputFactory.createXMLStreamReader(markable)
+      : xmlInputFactory.createXMLStreamReader(markable, encoding);
   }
 
   /**
@@ -122,23 +131,39 @@ public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
    * @throws IOException if any I/O error occurs.
    */
   static byte[] peek(final InputStream in) throws IOException {
-    final ByteArrayOutputStream head = new ByteArrayOutputStream();
-    final byte[] chunk = new byte[XML_DECLARATION_CHUNK];
+    final byte[] head = new byte[XML_DECLARATION_LIMIT];
+    int length = 0;
+    // The two bytes which end an XML declaration, known once the start of the document is read
+    int[] end = null;
+    int searched = 0;
     in.mark(XML_DECLARATION_LIMIT);
     try {
       int read;
       // Stop as soon as possible: a stream may not have more to give yet
-      while (head.size() < XML_DECLARATION_LIMIT
-        && (read = in.read(chunk, 0, Math.min(chunk.length, XML_DECLARATION_LIMIT - head.size()))) > 0) {
-        head.write(chunk, 0, read);
-        if (head.size() >= XML_SIGNATURE_LENGTH && !isUnfinishedXmlDeclaration(head.toByteArray())) {
-          break;
+      search:
+      while (length < head.length && (read = in.read(head, length, Math.min(XML_DECLARATION_CHUNK, head.length - length))) > 0) {
+        length += read;
+        if (length < XML_SIGNATURE_LENGTH) {
+          continue;
+        }
+        if (end == null) {
+          final byte[] signature = Arrays.copyOf(head, XML_SIGNATURE_LENGTH);
+          if (!startsWithXmlDeclaration(declarationText(signature))) {
+            break;
+          }
+          end = isEbcdic(signature) ? new int[] {0x6F, 0x6E} : new int[] {'?', '>'};
+        }
+        // Only the bytes which were not searched yet are searched
+        for (; searched + 1 < length; searched++) {
+          if ((head[searched] & 0xFF) == end[0] && (head[searched + 1] & 0xFF) == end[1]) {
+            break search;
+          }
         }
       }
     } finally {
       in.reset();
     }
-    return head.toByteArray();
+    return Arrays.copyOf(head, length);
   }
 
   /**
@@ -181,6 +206,49 @@ public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
   }
 
   /**
+   * Gives the text encoding an XML document tells itself, in order of precedence:
+   * by its byte order mark, by the first characters of a document in UTF-16 or UTF-32, or by its XML declaration.
+   *
+   * @param head the first bytes of the document, up to the end of its XML declaration if it has one.
+   * @return the name of the text encoding to read the document with,
+   * <code>null</code> if the document does not tell its text encoding, or declares one which is not supported.
+   */
+  static String toldEncoding(final byte[] head) {
+    final String utf32 = utf32Encoding(head);
+    if (utf32 != null) {
+      return utf32;
+    }
+    if (startsWith(head, 0xEF, 0xBB, 0xBF)) {
+      return StandardCharsets.UTF_8.name();
+    }
+    if (startsWith(head, 0xFE, 0xFF) || startsWith(head, 0xFF, 0xFE)) {
+      // The decoder reads the byte order mark
+      return StandardCharsets.UTF_16.name();
+    }
+    if (startsWith(head, '<', 0, '?', 0)) {
+      return StandardCharsets.UTF_16LE.name();
+    }
+    if (startsWith(head, 0, '<', 0, '?')) {
+      return StandardCharsets.UTF_16BE.name();
+    }
+    final String text = declarationText(head);
+    if (!startsWithXmlDeclaration(text)) {
+      return null;
+    }
+    final int end = text.indexOf("?>");
+    final Matcher declared = DECLARED_ENCODING.matcher(end < 0 ? text : text.substring(0, end));
+    if (!declared.find()) {
+      return null;
+    }
+    try {
+      // The name may be an alias: the canonical name is understood by the XML parser
+      return Charset.isSupported(declared.group(2)) ? Charset.forName(declared.group(2)).name() : null;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  /**
    * Recognises a UTF-32 document, by its byte order mark or its first character.
    *
    * @param head the first bytes of the document.
@@ -217,11 +285,14 @@ public abstract class JaxbPlaylistProvider<T> extends ProviderWithTextEncoding {
    * The XML declaration is ASCII in every text encoding left, but EBCDIC.
    */
   private static String declarationText(final byte[] head) {
-    if (startsWith(head, 0x4C, 0x6F, 0xA7, 0x94) && Charset.isSupported(EBCDIC)) {
-      // "<?xm" in EBCDIC: the characters of an XML declaration are the same in every EBCDIC code page
-      return new String(head, Charset.forName(EBCDIC));
-    }
-    return new String(head, StandardCharsets.ISO_8859_1);
+    return new String(head, isEbcdic(head) ? Charset.forName(EBCDIC) : StandardCharsets.ISO_8859_1);
+  }
+
+  /**
+   * Tests for <code>&lt;?xm</code> in EBCDIC: the characters of an XML declaration are the same in every EBCDIC code page.
+   */
+  private static boolean isEbcdic(final byte[] head) {
+    return startsWith(head, 0x4C, 0x6F, 0xA7, 0x94) && Charset.isSupported(EBCDIC);
   }
 
   /**
