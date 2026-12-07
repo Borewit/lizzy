@@ -135,6 +135,8 @@ public class SpecificPlaylistFactoryTests {
   @DisplayName("A playlist file which does not exist is reported as such")
   void readMissingFile(@TempDir Path folder) {
     assertThrows(NoSuchFileException.class, () -> SpecificPlaylistFactory.getInstance().readFrom(folder.resolve("missing.m3u")));
+  }
+
   @Test
   @DisplayName("The factory can be used by several threads at the same time")
   void useFromSeveralThreads() throws Exception {
