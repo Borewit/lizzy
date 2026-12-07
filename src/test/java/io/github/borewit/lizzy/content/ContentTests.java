@@ -19,7 +19,11 @@ public class ContentTests {
     "C:/music/a.mp3, file:/C:/music/a.mp3",
     "C:\\music\\a.mp3, file:/C:/music/a.mp3",
     "d:\\My Music\\caf\u00E9 #1.mp3, file:/d:/My%20Music/caf\u00E9%20%231.mp3",
-    "C:/music/../a.mp3, file:/C:/a.mp3"})
+    "C:/music/../a.mp3, file:/C:/a.mp3",
+    "C:/../a.mp3, file:/C:/a.mp3",
+    "C:\\music\\..\\..\\.\\a.mp3, file:/C:/a.mp3",
+    "C:/music/, file:/C:/music/",
+    "C:/, file:/C:/"})
   public void windowsPath(final String location, final String expected) throws Exception {
     assertEquals(expected, new Content(location).getURI().toString(), "URI");
     assertEquals(expected, new Content(location).getURL().toString(), "URL");

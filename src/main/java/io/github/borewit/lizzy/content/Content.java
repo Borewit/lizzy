@@ -27,6 +27,8 @@ package io.github.borewit.lizzy.content;
 import java.io.File;
 import java.io.IOException;
 import java.net.*;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
  * The definition of a content and its metadata.
@@ -465,9 +467,27 @@ public class Content {
    * Gives the <code>file:</code> URI of a Windows path with a drive letter, which does not depend on the machine.
    */
   private static URI windowsPathToUri(final String path) {
+    // Resolved here: normalizing the URI would take the drive for a folder, and leave it out for C:/../a.mp3
+    final Deque<String> segments = new ArrayDeque<>();
+    for (final String segment : path.substring(2).split("[\\\\/]")) {
+      if ("..".equals(segment)) {
+        // The parent of the root of a drive is that root
+        segments.pollLast();
+      } else if (!segment.isEmpty() && !".".equals(segment)) {
+        segments.addLast(segment);
+      }
+    }
+    final StringBuilder uriPath = new StringBuilder("/").append(path, 0, 2);
+    for (final String segment : segments) {
+      uriPath.append('/').append(segment);
+    }
+    final char last = path.charAt(path.length() - 1);
+    if (segments.isEmpty() || last == '/' || last == '\\') {
+      uriPath.append('/');
+    }
     try {
       // Characters which are not allowed in a URI are quoted
-      return new URI("file", null, "/" + path.replace('\\', '/'), null);
+      return new URI("file", null, uriPath.toString(), null);
     } catch (URISyntaxException e) {
       return new File(path).toURI();
     }
