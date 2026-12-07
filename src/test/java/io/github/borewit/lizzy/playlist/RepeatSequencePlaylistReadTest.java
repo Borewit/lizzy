@@ -1,5 +1,6 @@
 package io.github.borewit.lizzy.playlist;
 
+import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
 import io.github.borewit.lizzy.util.TestUtil;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -30,8 +31,8 @@ public class RepeatSequencePlaylistReadTest {
 
             assertNotNull(playlist, "Playlist couldn't be created");
 
-            // flatten playlist media to one array
-            flattenPlaylistComponent(playlist.getRootSequence(), paths2);
+            // flatten playlist media to one array, with the repeated media expanded
+            PlaylistFlattener.forEachContent(playlist, "test", content -> paths2.add(content.toString()));
         } finally {
             Files.deleteIfExists(playlistFile.toPath());
         }
@@ -82,18 +83,4 @@ public class RepeatSequencePlaylistReadTest {
 
         return playlistFile;
     }
-
-    private static void flattenPlaylistComponent(AbstractPlaylistComponent component, final List<String> destination) {
-        if (component instanceof Media) {
-            destination.add(((Media) component).getSource().toString());
-        } else if (component instanceof Sequence) {
-            for (AbstractPlaylistComponent c : ((Sequence) component).getComponents()) {
-                flattenPlaylistComponent(c, destination);
-            }
-        } else {
-            // not sure what are the other AbstractPlaylistComponent implementations
-            throw new UnsupportedOperationException();
-        }
-    }
-
 }
