@@ -1,5 +1,6 @@
 package io.github.borewit.lizzy.playlist;
 
+import io.github.borewit.lizzy.playlist.jspf.JspfProvider;
 import io.github.borewit.lizzy.test.json.playlist.JsonEntry;
 import io.github.borewit.lizzy.test.json.playlist.JsonPlaylist;
 import io.github.borewit.lizzy.util.TestUtil;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,49 @@ public class SpecificPlaylistFactoryTests {
     assertNotNull(specificPlaylist, "Playlist read");
     final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
     assertEquals("caf\u00e9.mp3", media.getSource().toString(), "Location");
+  }
+
+  @Test
+  @DisplayName("A JSPF playlist is read as JSPF when the playlist format is found by trying the providers")
+  void readJspfByTryingProviders(@TempDir Path folder) throws IOException {
+    // No file extension of a playlist format: every provider is tried
+    final Path file = folder.resolve("playlist.txt");
+    Files.copy(TestUtil.sampleFolderPath.resolve("jspf").resolve("playlist.jspf"), file);
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    assertEquals("jspf", specificPlaylist.getProvider().getId(), "Playlist format");
+    final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
+    assertEquals("http://example.com/track1", media.getSource().toString(), "Location");
+  }
+
+  @Test
+  @DisplayName("The JSON literal null is not read as a JSPF playlist")
+  void doNotReadJsonNullAsJspf(@TempDir Path folder) throws IOException {
+    assertNull(new JspfProvider().readFrom(new ByteArrayInputStream("null".getBytes(StandardCharsets.UTF_8))), "JSPF playlist");
+
+    final Path file = folder.resolve("playlist.txt");
+    Files.write(file, "null".getBytes(StandardCharsets.UTF_8));
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    assertEquals("m3u8", specificPlaylist.getProvider().getId(), "Playlist format");
+  }
+
+  @Test
+  @DisplayName("An M3U8 playlist is not read as JSPF when the playlist format is found by trying the providers")
+  void readM3u8ByTryingProviders(@TempDir Path folder) throws IOException {
+    final Path file = folder.resolve("playlist.txt");
+    Files.write(file, "#EXTM3U\n\u0416.mp3\n".getBytes(StandardCharsets.UTF_8));
+
+    final SpecificPlaylist specificPlaylist = SpecificPlaylistFactory.getInstance().readFrom(file.toFile());
+
+    assertNotNull(specificPlaylist, "Playlist read");
+    assertEquals("m3u8", specificPlaylist.getProvider().getId(), "Playlist format");
+    final Media media = (Media) specificPlaylist.toPlaylist().getRootSequence().getComponents().get(0);
+    assertEquals("\u0416.mp3", media.getSource().toString(), "Location");
   }
 
   @DisplayName("Read playlist formats")

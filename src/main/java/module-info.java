@@ -55,8 +55,9 @@ module io.github.borewit.lizzy {
     io.github.borewit.lizzy.playlist.pls.PLSProvider,
     io.github.borewit.lizzy.playlist.mpcpl.MPCPLProvider,
     io.github.borewit.lizzy.playlist.plp.PLPProvider,
-    io.github.borewit.lizzy.playlist.m3u.M3U8Provider,
+    // Before M3U8, which reads a JSON document as a list of entries
     io.github.borewit.lizzy.playlist.jspf.JspfProvider,
+    io.github.borewit.lizzy.playlist.m3u.M3U8Provider,
     // Shall be last, as the M3U format can match almost everything
     io.github.borewit.lizzy.playlist.m3u.M3UProvider;
 
