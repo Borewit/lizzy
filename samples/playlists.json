@@ -1028,38 +1028,56 @@
   },
   "smil/test02.smil" : {
     "rootSequence" : [ {
-      "repeatCount" : 1.0,
-      "source" : "image1.jpg"
+      "repeatCount" : -1.0,
+      "sequence" : [ {
+        "repeatCount" : 1.0,
+        "source" : "image1.jpg"
+      }, {
+        "repeatCount" : 1.0,
+        "source" : "image2.jpg"
+      } ]
     }, {
       "repeatCount" : 1.0,
-      "source" : "image2.jpg"
+      "sequence" : [ {
+        "repeatCount" : 1.0,
+        "source" : "http://example.com/foo.mp3"
+      }, {
+        "repeatCount" : 1.0,
+        "source" : "http://example.com/bar.mp3"
+      } ]
     }, {
       "repeatCount" : 1.0,
-      "source" : "http://example.com/foo.mp3"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "http://example.com/bar.mp3"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "liar.wav"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "image1.jpg"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "image2.jpg"
+      "parallel" : [ {
+        "repeatCount" : -1.0,
+        "source" : "liar.wav"
+      }, {
+        "repeatCount" : -1.0,
+        "sequence" : [ {
+          "repeatCount" : 1.0,
+          "source" : "image1.jpg"
+        }, {
+          "repeatCount" : 1.0,
+          "source" : "image2.jpg"
+        } ]
+      } ]
     } ]
   },
   "smil/test03.smil" : {
     "rootSequence" : [ {
       "repeatCount" : 1.0,
-      "source" : "liar.wav"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "image1.jpg"
-    }, {
-      "repeatCount" : 1.0,
-      "source" : "image2.jpg"
+      "parallel" : [ {
+        "repeatCount" : -1.0,
+        "source" : "liar.wav"
+      }, {
+        "repeatCount" : -1.0,
+        "sequence" : [ {
+          "repeatCount" : 1.0,
+          "source" : "image1.jpg"
+        }, {
+          "repeatCount" : 1.0,
+          "source" : "image2.jpg"
+        } ]
+      } ]
     } ]
   },
   "smil/test04.smil" : { },

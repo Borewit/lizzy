@@ -109,6 +109,95 @@ public class PlaylistFlattenerTests {
     assertEquals(Arrays.asList("a", "a"), entries);
   }
 
+  @Test
+  @DisplayName("A playlist which expands to more entries than the limit is rejected, before any entry is passed on")
+  public void rejectTooManyEntries() {
+    final Playlist hugeRepeat = new Playlist();
+    hugeRepeat.getRootSequence().addComponent(media("a", 4294967296f));
+    final Playlist nestedRepeats = new Playlist();
+    final Sequence nested = new Sequence();
+    nested.setRepeatCount(2000f);
+    nested.addComponent(media("a", 2000f));
+    nestedRepeats.getRootSequence().addComponent(media("first", 1f));
+    nestedRepeats.getRootSequence().addComponent(nested);
+    final Playlist infinite = new Playlist();
+    infinite.getRootSequence().addComponent(media("a", Float.POSITIVE_INFINITY));
+
+    // A sequence which is not played does not hide what follows it
+    final Playlist afterNotPlayed = new Playlist();
+    final Sequence notPlayed = new Sequence();
+    notPlayed.setRepeatCount(0f);
+    notPlayed.addComponent(media("a", Float.POSITIVE_INFINITY));
+    afterNotPlayed.getRootSequence().addComponent(notPlayed);
+    afterNotPlayed.getRootSequence().addComponent(media("b", Float.MAX_VALUE));
+    final Playlist notNumber = new Playlist();
+    notNumber.getRootSequence().addComponent(media("a", Float.NaN));
+    notNumber.getRootSequence().addComponent(media("b", Float.MAX_VALUE));
+
+    for (Playlist playlist : Arrays.asList(hugeRepeat, nestedRepeats, infinite, afterNotPlayed, notNumber)) {
+      final List<String> entries = new ArrayList<>();
+      final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        () -> PlaylistFlattener.forEachContent(playlist, "TEST", content -> entries.add(content.toString())));
+      assertEquals("The TEST playlist format does not support a playlist of more than 1000000 entries, with its repeated media expanded", exception.getMessage());
+      assertEquals(Collections.emptyList(), entries, "Entries passed on");
+    }
+  }
+
+  @Test
+  @DisplayName("A playlist which expands to the highest number of entries is accepted")
+  public void acceptHighestNumberOfEntries() {
+    final Playlist playlist = new Playlist();
+    final Sequence nested = new Sequence();
+    nested.setRepeatCount(1000f);
+    nested.addComponent(media("a", 1000f));
+    playlist.getRootSequence().addComponent(nested);
+    final int[] count = {0};
+
+    PlaylistFlattener.forEachContent(playlist, "TEST", content -> count[0]++);
+
+    assertEquals(PlaylistFlattener.MAX_ENTRIES, count[0]);
+  }
+
+  @Test
+  @DisplayName("A repeated sequence without entries is not expanded")
+  public void doNotExpandSequenceWithoutEntries() {
+    final Playlist empty = new Playlist();
+    final Sequence emptySequence = new Sequence();
+    emptySequence.setRepeatCount(4294967296f);
+    emptySequence.addComponent(new Media());
+    empty.getRootSequence().addComponent(emptySequence);
+    empty.getRootSequence().addComponent(media("a", 1f));
+    assertEquals(Collections.singletonList("a"), flatten(empty));
+
+    final Playlist parallel = new Playlist();
+    final Sequence sequence = new Sequence();
+    sequence.setRepeatCount(4294967296f);
+    sequence.addComponent(new Parallel());
+    parallel.getRootSequence().addComponent(sequence);
+    assertEquals("The TEST playlist format does not support media played at the same time", failure(parallel));
+  }
+
+  @Test
+  @DisplayName("Deeply nested sequences which are repeated are expanded")
+  public void expandNestedSequences() {
+    final Playlist playlist = new Playlist();
+    playlist.getRootSequence().setRepeatCount(1000f);
+    Sequence sequence = playlist.getRootSequence();
+    for (int depth = 0; depth < 100; depth++) {
+      final Sequence nested = new Sequence();
+      sequence.addComponent(media("skipped", 0f));
+      sequence.addComponent(nested);
+      sequence = nested;
+    }
+    sequence.setRepeatCount(2f);
+    sequence.addComponent(media("a", 1f));
+    final int[] count = {0};
+
+    PlaylistFlattener.forEachContent(playlist, "TEST", content -> count[0]++);
+
+    assertEquals(2000, count[0]);
+  }
+
   private static List<String> flatten(final Playlist playlist) {
     final List<String> entries = new ArrayList<>();
     PlaylistFlattener.forEachContent(playlist, "TEST", content -> entries.add(content.toString()));

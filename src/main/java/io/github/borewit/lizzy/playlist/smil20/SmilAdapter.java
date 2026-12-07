@@ -79,39 +79,45 @@ public class SmilAdapter implements SpecificPlaylist {
   }
 
   /**
-   * Adds the specified SMIL element, and its childs if appropriate, to the given timing container.
+   * Adds the specified SMIL time container, with its media and nested time containers, to the given time container.
    *
    * @param timeContainer    the SMIL element to handle. Shall not be <code>null</code>.
    * @param currentContainer the parent timing container. Shall not be <code>null</code>.
-   * @throws NullPointerException if <code>smilElement</code> is <code>null</code>.
-   * @throws NullPointerException if <code>currentContainer</code> is <code>null</code>.
    */
   private void addToContainer(final SmilTimeContainer timeContainer, final AbstractTimeContainer currentContainer) {
-    timeContainer.getAudioOrImgOrRef().stream()
-      .map(SmilReference::getSrc)
-      .map(Content::new)
-      .map(Media::new)
-      .forEach(currentContainer::addComponent);
-
-    AbstractTimeContainer abstractTimeContainer;
+    final AbstractTimeContainer container;
     if (timeContainer instanceof SmilSequence) {
-      abstractTimeContainer = new Sequence();
+      container = new Sequence();
     } else if (timeContainer instanceof SmilParallel) {
-      abstractTimeContainer = new Parallel();
-    } else if (timeContainer instanceof SmilMutuallyExclusive) {
-      // TODO What can we do with an ExclusiveTimingElement? More complicated than at first sight...
+      container = new Parallel();
+    } else {
+      // TODO What can we do with a SmilMutuallyExclusive? More complicated than at first sight...
+      // Its media are added to the parent, its nested time containers are left out.
+      addMedia(timeContainer, currentContainer);
       return;
-    } else return;
+    }
 
-    abstractTimeContainer.setRepeatCount(timeContainer.getRepeatCount());
-    currentContainer.addComponent(abstractTimeContainer);
+    container.setRepeatCount(timeContainer.getRepeatCount());
+    currentContainer.addComponent(container);
+
+    addMedia(timeContainer, container);
 
     // Recursion
     timeContainer.getSeqOrParOrExl()
-      .forEach(timingElement -> {
-        addToContainer(timingElement, currentContainer);
-      });
+      .forEach(nested -> addToContainer(nested, container));
+  }
 
-
+  /**
+   * Adds the media of a SMIL time container to the given time container.
+   * A media element without source is left out.
+   */
+  private static void addMedia(final SmilTimeContainer timeContainer, final AbstractTimeContainer container) {
+    for (SmilReference reference : timeContainer.getAudioOrImgOrRef()) {
+      if (reference.getSrc() != null) {
+        final Media media = new Media(new Content(reference.getSrc()));
+        media.setRepeatCount(reference.getRepeatCount());
+        container.addComponent(media);
+      }
+    }
   }
 }

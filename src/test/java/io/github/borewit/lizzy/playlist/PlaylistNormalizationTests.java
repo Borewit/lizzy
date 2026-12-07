@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("Playlist normalization")
 public class PlaylistNormalizationTests {
@@ -99,6 +100,55 @@ public class PlaylistNormalizationTests {
     converted.writeTo(out);
 
     assertEquals(entries, Arrays.asList(out.toString(StandardCharsets.UTF_8.name()).split("\\R")), "Entries written");
+  }
+
+  @Test
+  @DisplayName("A media repeated indefinitely in a sequence repeated indefinitely stays repeated indefinitely")
+  public void keepIndefiniteRepeatCount() {
+    final Playlist playlist = new Playlist();
+    addMedia(playlist.getRootSequence(), "first.mp3");
+    final Sequence sequence = addSequence(playlist.getRootSequence(), -1.0f);
+    addMedia(sequence, "a.mp3");
+    sequence.getComponents().get(0).setRepeatCount(-1.0f);
+
+    playlist.normalize();
+
+    final AbstractPlaylistComponent media = playlist.getRootSequence().getComponents().get(1);
+    assertTrue(media instanceof Media, "The sequence is replaced by its media");
+    assertTrue(media.getRepeatCount() < 0, "Repeat count " + media.getRepeatCount());
+  }
+
+  @Test
+  @DisplayName("A root sequence merged with a sequence repeated indefinitely is repeated indefinitely")
+  public void keepIndefiniteRepeatCountOfRootSequence() {
+    for (float rootRepeatCount : new float[] {1.0f, 2.0f, -1.0f}) {
+      final Playlist playlist = new Playlist();
+      playlist.getRootSequence().setRepeatCount(rootRepeatCount);
+      addMedia(addSequence(playlist.getRootSequence(), -1.0f), "a.mp3", "b.mp3");
+
+      playlist.normalize();
+
+      assertEquals(2, playlist.getRootSequence().getComponentsNumber(), "Number of root components");
+      assertTrue(playlist.getRootSequence().getRepeatCount() < 0, "Repeat count " + playlist.getRootSequence().getRepeatCount());
+    }
+  }
+
+  @Test
+  @DisplayName("A sequence which is not played, as its repeat count is not a number, is not replaced by a media which is played")
+  public void keepRepeatCountWhichIsNotNumber() {
+    for (float mediaRepeatCount : new float[] {1.0f, 2.0f, -1.0f}) {
+      final Playlist playlist = new Playlist();
+      addMedia(playlist.getRootSequence(), "first.mp3");
+      final Sequence sequence = addSequence(playlist.getRootSequence(), Float.NaN);
+      addMedia(sequence, "a.mp3");
+      sequence.getComponents().get(0).setRepeatCount(mediaRepeatCount);
+
+      playlist.normalize();
+
+      final AbstractPlaylistComponent media = playlist.getRootSequence().getComponents().get(1);
+      assertTrue(media instanceof Media, "The sequence is replaced by its media");
+      assertEquals(0.0f, media.getRepeatCount(), "Repeat count");
+    }
   }
 
   private static void addMedia(final AbstractTimeContainer container, final String... sources) {

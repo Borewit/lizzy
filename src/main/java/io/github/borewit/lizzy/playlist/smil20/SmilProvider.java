@@ -113,6 +113,10 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
    * @throws NullPointerException if <code>component</code> is <code>null</code>.
    */
   private void addToPlaylist(final SmilTimeContainer timingElement, final AbstractPlaylistComponent component) {
+    if (component.getRepeatCount() == 0 || Float.isNaN(component.getRepeatCount())) {
+      // Not played: SMIL has no repeat count to tell so
+      return;
+    }
     if (component instanceof AbstractTimeContainer) {
       AbstractTimeContainer timeContainer = (AbstractTimeContainer) component;
       SmilTimeContainer smilTimeContainer;

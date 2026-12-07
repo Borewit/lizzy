@@ -120,7 +120,7 @@ public class Playlist {
           final Sequence sequence = (Sequence) targetComponents[0];
 
           logger.info("Merging root sequence " + target + " with its single child sequence " + sequence);
-          target.setRepeatCount(target.getRepeatCount() * sequence.getRepeatCount());
+          target.setRepeatCount(multiplyRepeatCounts(target.getRepeatCount(), sequence.getRepeatCount()));
           final AbstractPlaylistComponent[] components = sequence.getComponentsAsArray();
           target.removeComponent(sequence);
 
@@ -157,7 +157,7 @@ public class Playlist {
           // Suppress a time container with a single media in it (in fact put it one level up), and multiply their repeat count if needed.
           final AbstractPlaylistComponent[] targetComponents = target.getComponentsAsArray();
           logger.info("Replacing time container " + target + " with its single child component " + targetComponents[0]);
-          targetComponents[0].setRepeatCount(targetComponents[0].getRepeatCount() * target.getRepeatCount());
+          targetComponents[0].setRepeatCount(multiplyRepeatCounts(targetComponents[0].getRepeatCount(), target.getRepeatCount()));
           target.removeComponent(targetComponents[0]);
           // The child component takes the position of the time container, to keep the order in which the media are played.
           final int targetIndex = targetParent.getComponents().indexOf(target);
@@ -167,6 +167,18 @@ public class Playlist {
           // Done with this time container, as we just removed it from its parent's list.
         }
       }
+    }
+
+    /**
+     * Gives the repeat count of a component in a time container, when the two are replaced by one.
+     * A negative repeat count means repeated indefinitely, which the result then is as well.
+     */
+    private static float multiplyRepeatCounts(final float first, final float second) {
+      if (first == 0 || second == 0 || Float.isNaN(first) || Float.isNaN(second)) {
+        // Not played at all: a repeat count which is not a number is taken for zero
+        return 0;
+      }
+      return (first < 0 || second < 0) ? -1.0f : first * second;
     }
 
     /**

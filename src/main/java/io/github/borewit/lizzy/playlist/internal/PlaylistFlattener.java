@@ -7,6 +7,8 @@ import io.github.borewit.lizzy.playlist.Parallel;
 import io.github.borewit.lizzy.playlist.Playlist;
 import io.github.borewit.lizzy.playlist.Sequence;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -15,6 +17,11 @@ import java.util.function.Consumer;
  * Used by the providers of the playlist formats which are a list of entries.
  */
 public final class PlaylistFlattener {
+
+  /**
+   * The highest number of entries a playlist is expanded to.
+   */
+  public static final int MAX_ENTRIES = 1_000_000;
 
   private PlaylistFlattener() {
   }
@@ -29,10 +36,11 @@ public final class PlaylistFlattener {
    * @param consumer   receives the content of each entry. Shall not be <code>null</code>.
    * @throws IllegalArgumentException if the playlist cannot be represented as a list of entries:
    *                                  it holds a parallel time container, a timed media,
-   *                                  or a sequence or media which is repeated indefinitely.
+   *                                  or a sequence or media which is repeated indefinitely,
+   *                                  or it expands to more than {@link #MAX_ENTRIES} entries.
    */
   public static void forEachContent(final Playlist playlist, final String formatName, final Consumer<Content> consumer) {
-    flatten(playlist.getRootSequence(), formatName, consumer);
+    forEachContent(playlist.getRootSequence(), formatName, consumer);
   }
 
   /**
@@ -45,10 +53,16 @@ public final class PlaylistFlattener {
    * @see #forEachContent(Playlist, String, Consumer)
    */
   public static void forEachContent(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer) {
-    flatten(component, formatName, consumer);
+    // The sizes are counted once, a repeated sequence is visited many times
+    final Map<Sequence, Double> sizes = new IdentityHashMap<>();
+    if (size(component, sizes) > MAX_ENTRIES) {
+      // Rejected before any entry is passed on
+      throw new IllegalArgumentException(unsupported(formatName, "a playlist of more than " + MAX_ENTRIES + " entries, with its repeated media expanded"));
+    }
+    flatten(component, formatName, consumer, sizes);
   }
 
-  private static void flatten(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer) {
+  private static void flatten(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer, final Map<Sequence, Double> sizes) {
     if (component instanceof Sequence) {
       final Sequence sequence = (Sequence) component;
 
@@ -56,9 +70,10 @@ public final class PlaylistFlattener {
         throw new IllegalArgumentException(unsupported(formatName, "a sequence repeated indefinitely"));
       }
 
-      // A fractional repeat count is rounded up
-      for (int iter = 0; iter < sequence.getRepeatCount(); iter++) {
-        sequence.getComponents().forEach(child -> flatten(child, formatName, consumer));
+      // A sequence without entries is visited once, to find what the format does not support
+      final double repeats = sizes.getOrDefault(sequence, 0.0) == 0 ? Math.min(1, repeats(sequence)) : repeats(sequence);
+      for (long iter = 0; iter < repeats; iter++) {
+        sequence.getComponents().forEach(child -> flatten(child, formatName, consumer, sizes));
       }
     } else if (component instanceof Parallel) {
       throw new IllegalArgumentException(unsupported(formatName, "media played at the same time"));
@@ -74,11 +89,48 @@ public final class PlaylistFlattener {
       }
 
       if (media.getSource() != null) {
-        for (int iter = 0; iter < media.getRepeatCount(); iter++) {
+        final double repeats = repeats(media);
+        for (long iter = 0; iter < repeats; iter++) {
           consumer.accept(media.getSource());
         }
       }
     }
+  }
+
+  /**
+   * Gives the number of times a component is played: a fractional repeat count is rounded up.
+   */
+  private static double repeats(final AbstractPlaylistComponent component) {
+    final double repeats = Math.ceil(component.getRepeatCount());
+    // A repeat count which is not a number is taken for zero
+    return Double.isNaN(repeats) ? 0 : repeats;
+  }
+
+  /**
+   * Counts the entries a component expands to.
+   * What cannot be expanded counts as nothing: it is reported while expanding.
+   *
+   * @param sizes receives the number of entries of each sequence which is played.
+   */
+  private static double size(final AbstractPlaylistComponent component, final Map<Sequence, Double> sizes) {
+    final double repeats = repeats(component);
+    if (repeats <= 0) {
+      // Not played, whatever it holds
+      return 0;
+    }
+    if (component instanceof Sequence) {
+      double entries = 0;
+      for (AbstractPlaylistComponent child : ((Sequence) component).getComponents()) {
+        entries += size(child, sizes);
+      }
+      final double size = entries == 0 ? 0 : entries * repeats;
+      sizes.put((Sequence) component, size);
+      return size;
+    }
+    if (component instanceof Media) {
+      return ((Media) component).getSource() == null ? 0 : repeats;
+    }
+    return 0;
   }
 
   private static String unsupported(final String formatName, final String feature) {
