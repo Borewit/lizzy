@@ -7,6 +7,8 @@ import io.github.borewit.lizzy.playlist.Parallel;
 import io.github.borewit.lizzy.playlist.Playlist;
 import io.github.borewit.lizzy.playlist.Sequence;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -38,8 +40,7 @@ public final class PlaylistFlattener {
    *                                  or it expands to more than {@link #MAX_ENTRIES} entries.
    */
   public static void forEachContent(final Playlist playlist, final String formatName, final Consumer<Content> consumer) {
-    checkSize(playlist.getRootSequence(), formatName);
-    flatten(playlist.getRootSequence(), formatName, consumer);
+    forEachContent(playlist.getRootSequence(), formatName, consumer);
   }
 
   /**
@@ -52,11 +53,16 @@ public final class PlaylistFlattener {
    * @see #forEachContent(Playlist, String, Consumer)
    */
   public static void forEachContent(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer) {
-    checkSize(component, formatName);
-    flatten(component, formatName, consumer);
+    // The sizes are counted once, a repeated sequence is visited many times
+    final Map<Sequence, Double> sizes = new IdentityHashMap<>();
+    if (size(component, sizes) > MAX_ENTRIES) {
+      // Rejected before any entry is passed on
+      throw new IllegalArgumentException(unsupported(formatName, "a playlist of more than " + MAX_ENTRIES + " entries, with its repeated media expanded"));
+    }
+    flatten(component, formatName, consumer, sizes);
   }
 
-  private static void flatten(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer) {
+  private static void flatten(final AbstractPlaylistComponent component, final String formatName, final Consumer<Content> consumer, final Map<Sequence, Double> sizes) {
     if (component instanceof Sequence) {
       final Sequence sequence = (Sequence) component;
 
@@ -65,9 +71,9 @@ public final class PlaylistFlattener {
       }
 
       // A sequence without entries is visited once, to find what the format does not support
-      final double repeats = size(sequence) == 0 ? Math.min(1, repeats(sequence)) : repeats(sequence);
+      final double repeats = sizes.getOrDefault(sequence, 0.0) == 0 ? Math.min(1, repeats(sequence)) : repeats(sequence);
       for (long iter = 0; iter < repeats; iter++) {
-        sequence.getComponents().forEach(child -> flatten(child, formatName, consumer));
+        sequence.getComponents().forEach(child -> flatten(child, formatName, consumer, sizes));
       }
     } else if (component instanceof Parallel) {
       throw new IllegalArgumentException(unsupported(formatName, "media played at the same time"));
@@ -92,15 +98,6 @@ public final class PlaylistFlattener {
   }
 
   /**
-   * Rejects a component which expands to more entries than the limit, before any entry is passed on.
-   */
-  private static void checkSize(final AbstractPlaylistComponent component, final String formatName) {
-    if (size(component) > MAX_ENTRIES) {
-      throw new IllegalArgumentException(unsupported(formatName, "a playlist of more than " + MAX_ENTRIES + " entries, with its repeated media expanded"));
-    }
-  }
-
-  /**
    * Gives the number of times a component is played: a fractional repeat count is rounded up.
    */
   private static double repeats(final AbstractPlaylistComponent component) {
@@ -112,8 +109,10 @@ public final class PlaylistFlattener {
   /**
    * Counts the entries a component expands to.
    * What cannot be expanded counts as nothing: it is reported while expanding.
+   *
+   * @param sizes receives the number of entries of each sequence which is played.
    */
-  private static double size(final AbstractPlaylistComponent component) {
+  private static double size(final AbstractPlaylistComponent component, final Map<Sequence, Double> sizes) {
     final double repeats = repeats(component);
     if (repeats <= 0) {
       // Not played, whatever it holds
@@ -122,9 +121,11 @@ public final class PlaylistFlattener {
     if (component instanceof Sequence) {
       double entries = 0;
       for (AbstractPlaylistComponent child : ((Sequence) component).getComponents()) {
-        entries += size(child);
+        entries += size(child, sizes);
       }
-      return entries == 0 ? 0 : entries * repeats;
+      final double size = entries == 0 ? 0 : entries * repeats;
+      sizes.put((Sequence) component, size);
+      return size;
     }
     if (component instanceof Media) {
       return ((Media) component).getSource() == null ? 0 : repeats;

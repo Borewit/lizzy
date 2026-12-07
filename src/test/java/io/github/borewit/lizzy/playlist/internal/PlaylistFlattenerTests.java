@@ -177,6 +177,27 @@ public class PlaylistFlattenerTests {
     assertEquals("The TEST playlist format does not support media played at the same time", failure(parallel));
   }
 
+  @Test
+  @DisplayName("Deeply nested sequences which are repeated are expanded")
+  public void expandNestedSequences() {
+    final Playlist playlist = new Playlist();
+    playlist.getRootSequence().setRepeatCount(1000f);
+    Sequence sequence = playlist.getRootSequence();
+    for (int depth = 0; depth < 100; depth++) {
+      final Sequence nested = new Sequence();
+      sequence.addComponent(media("skipped", 0f));
+      sequence.addComponent(nested);
+      sequence = nested;
+    }
+    sequence.setRepeatCount(2f);
+    sequence.addComponent(media("a", 1f));
+    final int[] count = {0};
+
+    PlaylistFlattener.forEachContent(playlist, "TEST", content -> count[0]++);
+
+    assertEquals(2000, count[0]);
+  }
+
   private static List<String> flatten(final Playlist playlist) {
     final List<String> entries = new ArrayList<>();
     PlaylistFlattener.forEachContent(playlist, "TEST", content -> entries.add(content.toString()));

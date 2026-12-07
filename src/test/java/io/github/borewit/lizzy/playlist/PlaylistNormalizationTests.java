@@ -133,6 +133,24 @@ public class PlaylistNormalizationTests {
     }
   }
 
+  @Test
+  @DisplayName("A sequence which is not played, as its repeat count is not a number, is not replaced by a media which is played")
+  public void keepRepeatCountWhichIsNotNumber() {
+    for (float mediaRepeatCount : new float[] {1.0f, 2.0f, -1.0f}) {
+      final Playlist playlist = new Playlist();
+      addMedia(playlist.getRootSequence(), "first.mp3");
+      final Sequence sequence = addSequence(playlist.getRootSequence(), Float.NaN);
+      addMedia(sequence, "a.mp3");
+      sequence.getComponents().get(0).setRepeatCount(mediaRepeatCount);
+
+      playlist.normalize();
+
+      final AbstractPlaylistComponent media = playlist.getRootSequence().getComponents().get(1);
+      assertTrue(media instanceof Media, "The sequence is replaced by its media");
+      assertEquals(0.0f, media.getRepeatCount(), "Repeat count");
+    }
+  }
+
   private static void addMedia(final AbstractTimeContainer container, final String... sources) {
     for (String source : sources) {
       container.addComponent(new Media(new Content(source)));

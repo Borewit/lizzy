@@ -174,8 +174,8 @@ public class Playlist {
      * A negative repeat count means repeated indefinitely, which the result then is as well.
      */
     private static float multiplyRepeatCounts(final float first, final float second) {
-      if (first == 0 || second == 0) {
-        // Not played at all
+      if (first == 0 || second == 0 || Float.isNaN(first) || Float.isNaN(second)) {
+        // Not played at all: a repeat count which is not a number is taken for zero
         return 0;
       }
       return (first < 0 || second < 0) ? -1.0f : first * second;

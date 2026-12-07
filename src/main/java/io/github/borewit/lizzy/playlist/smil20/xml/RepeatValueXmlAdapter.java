@@ -17,15 +17,19 @@ public class RepeatValueXmlAdapter extends XmlAdapter<String, Float> {
   /**
    * Encodes a repeat count.
    *
-   * @param repeatCount the repeat count, negative or zero if indefinite. Can be null.
+   * @param repeatCount the repeat count, negative or infinite if indefinite. Can be null.
    * @return the SMIL repeat value, null if undefined.
+   * @throws IllegalArgumentException if the repeat count is zero or not a number, which SMIL cannot hold.
    */
   @Override
   public String marshal(Float repeatCount) {
     if (repeatCount == null) {
       return null;
     }
-    return repeatCount <= 0.0f ? indefinite : repeatCount.toString();
+    if (repeatCount == 0.0f || repeatCount.isNaN()) {
+      throw new IllegalArgumentException("Expected a repeat count greater than 0, or negative if indefinite: " + repeatCount);
+    }
+    return repeatCount < 0.0f || repeatCount.isInfinite() ? indefinite : repeatCount.toString();
   }
 
   /**

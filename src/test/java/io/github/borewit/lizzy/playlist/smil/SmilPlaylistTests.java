@@ -110,6 +110,41 @@ public class SmilPlaylistTests {
   }
 
   @Test
+  @DisplayName("A media or sequence which is not played is left out when writing")
+  public void skipNotPlayedWhenWriting() throws IOException {
+    final Playlist playlist = new Playlist();
+    playlist.getRootSequence().addComponent(new Media(new Content("played.mp3")));
+    final Media notPlayed = new Media(new Content("not-played.mp3"));
+    notPlayed.setRepeatCount(0.0f);
+    playlist.getRootSequence().addComponent(notPlayed);
+    final Sequence sequence = new Sequence();
+    sequence.setRepeatCount(Float.NaN);
+    sequence.addComponent(new Media(new Content("in-sequence.mp3")));
+    playlist.getRootSequence().addComponent(sequence);
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    new SmilProvider().toSpecificPlaylist(playlist).writeTo(out);
+
+    final String written = new String(out.toByteArray(), StandardCharsets.UTF_8);
+    assertTrue(written.contains("played.mp3"), written);
+    assertFalse(written.contains("not-played.mp3"), written);
+    assertFalse(written.contains("in-sequence.mp3"), written);
+    assertFalse(written.contains(RepeatValueXmlAdapter.indefinite), written);
+  }
+
+  @Test
+  @DisplayName("A repeat count which SMIL cannot hold is not written as \"indefinite\"")
+  public void marshalRepeatCount() {
+    final RepeatValueXmlAdapter adapter = new RepeatValueXmlAdapter();
+
+    assertEquals("2.0", adapter.marshal(2.0f));
+    assertEquals(RepeatValueXmlAdapter.indefinite, adapter.marshal(-1.0f));
+    assertEquals(RepeatValueXmlAdapter.indefinite, adapter.marshal(Float.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> adapter.marshal(0.0f));
+    assertThrows(IllegalArgumentException.class, () -> adapter.marshal(Float.NaN));
+  }
+
+  @Test
   @DisplayName("A media element without source is left out")
   public void skipMediaWithoutSource() throws IOException {
     final String smil = "<smil><body><seq><audio/><audio src=\"a.mp3\"/></seq></body></smil>";
