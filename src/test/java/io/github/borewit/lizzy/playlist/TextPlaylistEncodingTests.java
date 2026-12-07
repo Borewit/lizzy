@@ -15,6 +15,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -178,6 +179,38 @@ public class TextPlaylistEncodingTests {
     final Playlist readBack = read(providerId, write(playlist)).toPlaylist();
 
     assertEquals(LATIN_LOCATION, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("The text encoding of a PLP playlist without byte order mark is detected, and kept on writing")
+  @CsvSource({"UTF-16LE", "UTF-16BE", "UTF-8", "ISO-8859-1"})
+  public void detectTextEncodingOfPlp(final String charsetName) throws IOException {
+    final Charset encoding = Charset.forName(charsetName);
+    final byte[] original = bytes(text("plp", LATIN_LOCATION), encoding, false);
+
+    final AbstractTextPlaylist playlist = read("plp", original);
+
+    assertEquals(encoding, playlist.getTextEncoding(), "Text encoding");
+    assertFalse(playlist.hasByteOrderMark(), "Byte order mark");
+    assertEquals(LATIN_LOCATION, ((Media) playlist.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
+    assertArrayEquals(original, write(playlist), "Bytes written");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("The byte order of a PLP playlist is detected with many characters of which the low byte is zero")
+  @CsvSource({"UTF-16LE", "UTF-16BE"})
+  public void detectByteOrderOfPlp(final String charsetName) throws IOException {
+    final Charset encoding = Charset.forName(charsetName);
+    final StringBuilder location = new StringBuilder();
+    for (int i = 0; i < 64; i++) {
+      location.append('\u4E00');
+    }
+    location.append(".mp3");
+
+    final AbstractTextPlaylist playlist = read("plp", bytes(text("plp", location.toString()), encoding, false));
+
+    assertEquals(encoding, playlist.getTextEncoding(), "Text encoding");
+    assertEquals(location.toString(), ((Media) playlist.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
   }
 
   /**
