@@ -48,7 +48,8 @@ Lizzy has been forked from [sourceforge.net/projects/lizzy](https://sourceforge.
 
 An XML playlist is read in the text encoding given by its byte order mark or its XML declaration.
 If it gives none, it is read in UTF-8, except ASX and RMP, which are read as US-ASCII.
-It is written in UTF-8, unless the table says otherwise.
+A property list (plist) in UTF-16 needs an XML declaration as well: with only a byte order mark it cannot be read.
+It is written in UTF-8, unless the table says otherwise, or another text encoding has been set with `setTextEncoding` on the provider.
 
 A text playlist (M3U, M3U8, PLS, MPCPL and PLP) is read in the text encoding given by its byte order mark.
 Without byte order mark, the text encoding is detected:
@@ -62,6 +63,7 @@ if the text encoding it has been read in cannot represent its text, or if the te
 Writing an M3U playlist with a character its text encoding cannot represent fails with an `UnmappableTextException`,
 unless `setUtf8Fallback(true)` has been called, which writes it as UTF-8 with byte order mark.
 Text which UTF-8 cannot represent either, like an unpaired surrogate, fails with an `UnmappableTextException` with the UTF-8 fallback too.
+In a PLS, MPCPL or PLP playlist such a character is written as `?`.
 
 ## License
 
