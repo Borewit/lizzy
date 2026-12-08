@@ -224,7 +224,8 @@ tasks.register('xjc') {
  */
 def versionFromGitTag() {
   def describe = providers.exec {
-    commandLine 'git', 'describe', '--tags', '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--long', '--dirty'
+    // Only tags vMAJOR.MINOR.PATCH: a tag like v4.1.3-rc1 is left out
+    commandLine 'git', 'describe', '--tags', '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--exclude', 'v*[!0-9.]*', '--long', '--dirty'
     ignoreExitValue = true
   }
   int exitValue
