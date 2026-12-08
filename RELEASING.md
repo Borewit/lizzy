@@ -20,10 +20,10 @@ A release is made by publishing the draft release on GitHub. Everything else is 
 4. When the workflow has finished, the release is on [Maven Central](https://central.sonatype.com/artifact/io.github.borewit/lizzy);
    the search of Maven Central can take a little longer to show it.
 
-Anyone can check that a jar has been built by this workflow from this repository:
+Anyone can check that a jar has been built by the Release workflow of this repository:
 
 ```shell
-gh attestation verify lizzy-4.1.3.jar --repo Borewit/lizzy
+gh attestation verify lizzy-4.2.0.jar --repo Borewit/lizzy --signer-workflow Borewit/lizzy/.github/workflows/release.yml
 ```
 
 ### If the workflow fails
@@ -32,13 +32,19 @@ The workflow has two jobs: **publish**, which publishes to Maven Central, and **
 
 - If **publish** fails before its **Publish to Maven Central** step, nothing has been published: fix the cause and use **Re-run all jobs**,
   or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
-- If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments).
-  If it has not been published, drop it there, and re-run the jobs.
-  If it has been published, finish the release without publishing again: under **Actions**, open the Release workflow,
-  click **Run workflow**, and choose the tag of the release under **Use workflow from**.
-  That run builds the tag, checks that its jars are the ones on Maven Central, and attests and attaches them.
+- If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments),
+  and wait until it has reached a final state:
+  - `PUBLISHED`: finish the release without publishing again, see below.
+  - `VALIDATED` or `FAILED`: drop the deployment there, and re-run the jobs.
+  - `PENDING`, `VALIDATING` or `PUBLISHING`: wait; do not drop it or re-run the jobs, which would publish the same version a second time.
 - If **attach** fails, the release is on Maven Central already: use **Re-run failed jobs**.
   This runs only **attach** again, with the jars which **publish** kept before publishing, so the published version is not built or published again.
+  A run can be re-run for 30 days, and its jars are kept for 90 days; after that, finish the release as below.
+
+To finish a release which Maven Central has published, but whose jars have not been attested or attached:
+under **Actions**, open the Release workflow, click **Run workflow**, and choose the tag of the release under **Use workflow from**.
+That run builds the tag, does not publish it, and stops unless every jar has the SHA-1 checksum Maven Central has for it.
+Then it attests and attaches the jars. The jars are the same in every build of a tag, with the same JDK version.
 - A version which Maven Central has published can never be changed or removed: release a new patch version instead.
 
 ## One-time setup
