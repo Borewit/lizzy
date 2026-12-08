@@ -14,10 +14,11 @@ A release is made by publishing the draft release on GitHub. Everything else is 
 3. The Release workflow starts. If the `maven-central` environment requires an approval, approve the deployment under **Actions**.
    The workflow:
    - builds the tag and runs the tests; the version is taken from the tag;
-   - signs the artifacts, uploads them to the Central Portal, and waits until Maven Central has validated and released them;
+   - signs the artifacts, uploads them to the Central Portal, and waits until Maven Central has published them;
    - creates a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) of the jars;
    - attaches the jars to the GitHub release.
-4. The release appears on [Maven Central](https://central.sonatype.com/artifact/io.github.borewit/lizzy) within about 30 minutes.
+4. When the workflow has finished, the release is on [Maven Central](https://central.sonatype.com/artifact/io.github.borewit/lizzy);
+   the search of Maven Central can take a little longer to show it.
 
 Anyone can check that a jar has been built by this workflow from this repository:
 
@@ -27,9 +28,15 @@ gh attestation verify lizzy-4.1.3.jar --repo Borewit/lizzy
 
 ### If the workflow fails
 
-- Before **Publish to Maven Central** nothing has been published: fix the cause and use **Re-run jobs**,
+The workflow has two jobs: **publish**, which publishes to Maven Central, and **attach**, which attests and attaches the jars.
+
+- If **publish** fails before its **Publish to Maven Central** step, nothing has been published: fix the cause and use **Re-run all jobs**,
   or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
-- A version which Maven Central has released can never be changed or removed: release a new patch version instead.
+- If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments).
+  If it has not been published, drop it there, and re-run the jobs.
+- If **attach** fails, the release is on Maven Central already: use **Re-run failed jobs**.
+  This runs only **attach** again, with the jars which **publish** has kept, so the published version is not built or published again.
+- A version which Maven Central has published can never be changed or removed: release a new patch version instead.
 
 ## One-time setup
 
@@ -60,9 +67,13 @@ They are stored as secrets of a GitHub environment, which only a workflow runnin
 
 ## Publishing from a computer
 
-Publishing without the workflow is still possible, with the same Gradle properties in `~/.gradle/gradle.properties`
-(`mavenCentralUsername`, `mavenCentralPassword`, `signingInMemoryKey`, `signingInMemoryKeyPassword`), from a checkout of the tag:
+Publishing without the workflow is still possible, from a clean checkout of the tag.
+The exported key has several lines, which a `gradle.properties` file cannot hold, so give it, and the other properties, as environment variables:
 
 ```shell
+export ORG_GRADLE_PROJECT_mavenCentralUsername=<username of the user token>
+export ORG_GRADLE_PROJECT_mavenCentralPassword=<password of the user token>
+export ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --armor --export-secret-keys <key id>)"
+export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword=<passphrase of the key>
 ./gradlew publishAndReleaseToMavenCentral
 ```

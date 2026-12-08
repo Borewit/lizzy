@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.DeploymentValidation
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.SourcesJar
 
@@ -89,7 +90,8 @@ description = 'Lizzy'
 // signingInMemoryKey and signingInMemoryKeyPassword, in CI as ORG_GRADLE_PROJECT_ environment variables.
 // A version ending in -SNAPSHOT is published to the snapshot repository of Maven Central.
 mavenPublishing {
-  publishToMavenCentral()
+  // Release automatically, and wait until Maven Central has published the release, not only validated it
+  publishToMavenCentral(true, DeploymentValidation.PUBLISHED)
   signAllPublications()
   // Maven Central requires a javadoc and a sources jar
   configureBasedOnAppliedPlugins(new JavadocJar.Javadoc(), new SourcesJar.Sources())
