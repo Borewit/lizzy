@@ -34,6 +34,9 @@ The workflow has two jobs: **publish**, which publishes to Maven Central, and **
   or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
 - If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments).
   If it has not been published, drop it there, and re-run the jobs.
+  If it has been published, finish the release without publishing again: under **Actions**, open the Release workflow,
+  click **Run workflow**, and choose the tag of the release under **Use workflow from**.
+  That run builds the tag, checks that its jars are the ones on Maven Central, and attests and attaches them.
 - If **attach** fails, the release is on Maven Central already: use **Re-run failed jobs**.
   This runs only **attach** again, with the jars which **publish** kept before publishing, so the published version is not built or published again.
 - A version which Maven Central has published can never be changed or removed: release a new patch version instead.
@@ -68,12 +71,13 @@ They are stored as secrets of a GitHub environment, which only a workflow runnin
 ## Publishing from a computer
 
 Publishing without the workflow is still possible, from a clean checkout of the tag.
-The exported key has several lines, which a `gradle.properties` file cannot hold, so give it, and the other properties, as environment variables:
+The exported key has several lines, which a `gradle.properties` file cannot hold, so give it, and the other properties, as environment variables.
+Run these commands in Bash: `read -p` works differently in zsh.
 
 ```shell
 export ORG_GRADLE_PROJECT_mavenCentralUsername='<username of the user token>'
-read -rs -p 'Password of the user token: ' ORG_GRADLE_PROJECT_mavenCentralPassword; echo; export ORG_GRADLE_PROJECT_mavenCentralPassword
+IFS= read -rs -p 'Password of the user token: ' ORG_GRADLE_PROJECT_mavenCentralPassword; echo; export ORG_GRADLE_PROJECT_mavenCentralPassword
 export ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --armor --export-secret-keys <key id>)"
-read -rs -p 'Passphrase of the key: ' ORG_GRADLE_PROJECT_signingInMemoryKeyPassword; echo; export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword
+IFS= read -rs -p 'Passphrase of the key: ' ORG_GRADLE_PROJECT_signingInMemoryKeyPassword; echo; export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword
 ./gradlew publishAndReleaseToMavenCentral
 ```

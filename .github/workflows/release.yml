@@ -6,6 +6,9 @@ name: Release
 on:
   release:
     types: [published]
+  # To finish a release which Maven Central has published, but whose jars have not been attested or attached:
+  # run it from the tag of the release. It does not publish, it checks that it built the jars Maven Central has.
+  workflow_dispatch:
 
 # One release at a time: a release which has started is not cancelled, and releases which wait are all kept
 concurrency:
@@ -27,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
           # The version is taken from the tag, with git describe
           fetch-depth: 0
       - name: Set up JDK 17
@@ -43,7 +46,7 @@ jobs:
       - name: Check the version
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::The tag $TAG is not a release version vMAJOR.MINOR.PATCH"
@@ -67,6 +70,7 @@ jobs:
           path: build/libs/lizzy-${{ steps.version.outputs.version }}*.jar
           if-no-files-found: error
       - name: Publish to Maven Central
+        if: github.event_name == 'release'
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
@@ -74,6 +78,21 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
         # Publishes the jars built above, and waits until Maven Central has published the release
         run: ./gradlew publishAndReleaseToMavenCentral
+      - name: Check that Maven Central has these jars
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for jar in build/libs/lizzy-"$VERSION"*.jar; do
+            name=$(basename "$jar")
+            published=$(curl -sSf "https://repo1.maven.org/maven2/io/github/borewit/lizzy/$VERSION/$name.sha1")
+            built=$(sha1sum "$jar" | cut -d' ' -f1)
+            if [ "$published" != "$built" ]; then
+              echo "::error::$name built from the tag differs from the one on Maven Central"
+              exit 1
+            fi
+            echo "$name: same as on Maven Central"
+          done
 
   attach:
     needs: publish
@@ -97,5 +116,5 @@ jobs:
       - name: Attach the jars to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: gh release upload "$TAG" jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber

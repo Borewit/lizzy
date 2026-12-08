@@ -131,6 +131,11 @@ mavenPublishing {
   }
 }
 
+// Build the javadoc jar with the other jars, not only when publishing
+tasks.named('assemble') {
+  dependsOn 'plainJavadocJar'
+}
+
 // The lowest Java version Lizzy runs on: the JAXB 4 dependencies require Java 11
 def javaRelease = 11
 
