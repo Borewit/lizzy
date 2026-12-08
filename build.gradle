@@ -155,6 +155,16 @@ tasks.withType(Test).configureEach {
   useJUnitPlatform()
 }
 
+// Run the tests on another Java version than the toolchain, for instance the lowest supported one: -PtestJavaVersion=11
+def testJavaVersion = providers.gradleProperty('testJavaVersion')
+if (testJavaVersion.isPresent()) {
+  tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor {
+      languageVersion = JavaLanguageVersion.of(testJavaVersion.get())
+    }
+  }
+}
+
 javadoc {
   options.addBooleanOption("Xdoclint:none", true)
   options.addStringOption("Xmaxwarns", "1")
@@ -260,4 +270,35 @@ def hasUntrackedFiles() {
     commandLine 'git', 'status', '--porcelain', '--untracked-files=normal'
   }
   return status.standardOutput.asText.get().readLines().any { it.startsWith('??') }
+
+// A smoke test on the lowest Java version Lizzy supports, on which the JUnit tests cannot run, because JUnit 6 requires Java 17.
+// Run on another Java version with -PsmokeTestJavaVersion=25
+sourceSets {
+  smokeTest {
+    compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    runtimeClasspath += output + compileClasspath
+  }
+}
+
+tasks.named('compileSmokeTestJava', JavaCompile) {
+  options.release = javaRelease
+}
+
+tasks.named('checkstyleSmokeTest') {
+  enabled = false
+}
+
+def smokeTest = tasks.register('smokeTest', JavaExec) {
+  group = 'verification'
+  description = 'Reads, writes and reads back every sample playlist on the lowest supported Java version.'
+  classpath = sourceSets.smokeTest.runtimeClasspath
+  mainClass = 'io.github.borewit.lizzy.smoke.SmokeTest'
+  args layout.projectDirectory.dir('samples').asFile.path
+  javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(providers.gradleProperty('smokeTestJavaVersion').orElse(javaRelease.toString()).get())
+  }
+}
+
+tasks.named('check') {
+  dependsOn smokeTest
 }

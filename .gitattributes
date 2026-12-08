@@ -1,0 +1,3 @@
+# The tests compare the bytes of the sample playlists: a checkout on Windows must not change their line endings
+samples/** -text
+gradlew text eol=lf
