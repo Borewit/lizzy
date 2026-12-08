@@ -81,7 +81,7 @@ java {
 }
 
 group = 'io.github.borewit'
-version = '4.1.2'
+version = versionFromGitTag()
 description = 'Lizzy'
 
 publishing {
@@ -215,4 +215,30 @@ tasks.register('xjc') {
   group = 'xjc'
   description = 'Generates the JAXB classes of all schemas'
   dependsOn xjcTasks
+}
+
+/**
+ * The version of Lizzy, taken from the git tag of the commit, like v4.1.3.
+ * A commit after the last tag, or with uncommitted changes, is a snapshot of the next patch version, like 4.1.4-SNAPSHOT.
+ * Without git, or without a version tag, the version is 0.0.0-SNAPSHOT.
+ */
+def versionFromGitTag() {
+  def describe = providers.exec {
+    commandLine 'git', 'describe', '--tags', '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--long', '--dirty'
+    ignoreExitValue = true
+  }
+  if (describe.result.get().exitValue != 0) {
+    logger.warn('No version tag found with git describe, the version is 0.0.0-SNAPSHOT')
+    return '0.0.0-SNAPSHOT'
+  }
+  // For instance v4.1.2-0-ga364472, or v4.1.2-52-ga364472-dirty
+  def matcher = describe.standardOutput.asText.get().trim() =~ /^v(\d+)\.(\d+)\.(\d+)-(\d+)-g[0-9a-f]+(-dirty)?$/
+  if (!matcher.matches()) {
+    throw new GradleException("Unexpected output of git describe: ${describe.standardOutput.asText.get().trim()}")
+  }
+  def (major, minor, patch) = [matcher.group(1), matcher.group(2), matcher.group(3)].collect { it as int }
+  if (matcher.group(4) == '0' && matcher.group(5) == null) {
+    return "${major}.${minor}.${patch}"
+  }
+  return "${major}.${minor}.${patch + 1}-SNAPSHOT"
 }
