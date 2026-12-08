@@ -32,14 +32,18 @@ The workflow has two jobs: **publish**, which publishes to Maven Central, and **
 
 - If **publish** fails before its **Publish to Maven Central** step, nothing has been published: fix the cause and use **Re-run all jobs**,
   or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
-- If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments),
-  and wait until it has reached a final state:
-  - `PUBLISHED`: finish the release without publishing again, see below.
-  - `VALIDATED` or `FAILED`: drop the deployment there, and re-run the jobs.
-  - `PENDING`, `VALIDATING` or `PUBLISHING`: wait; do not drop it or re-run the jobs, which would publish the same version a second time.
+- If **publish** fails in **Publish to Maven Central**, check the [deployments on the Central Portal](https://central.sonatype.com/publishing/deployments).
+  - No deployment of this version: the step failed before uploading, for instance because of a wrong signing key or token,
+    which its log shows. Correct the secret, and re-run the jobs.
+    If the log shows the upload had started, or timed out, check the Central Portal again later: it may still show the deployment.
+  - A deployment of this version: wait until it has reached a final state.
+    - `PUBLISHED`: finish the release without publishing again, see below.
+    - `VALIDATED` or `FAILED`: drop the deployment there, and re-run the jobs.
+    - `PENDING`, `VALIDATING` or `PUBLISHING`: wait; do not drop it or re-run the jobs, which would publish the same version a second time.
 - If **attach** fails, the release is on Maven Central already: use **Re-run failed jobs**.
   This runs only **attach** again, with the jars which **publish** kept before publishing, so the published version is not built or published again.
-  A run can be re-run for 30 days, and its jars are kept for 90 days; after that, finish the release as below.
+  A run can be re-run for 30 days, and its jars are kept for 90 days by default, or less if the repository settings say so.
+  If the jars of the run have expired, or the run can no longer be re-run, finish the release as below.
 
 To finish a release which Maven Central has published, but whose jars have not been attested or attached:
 under **Actions**, open the Release workflow, click **Run workflow**, and choose the tag of the release under **Use workflow from**.
