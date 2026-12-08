@@ -59,6 +59,33 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Maven Central only answers "Invalid token" for a wrong token, so the secrets are checked first, without changing them
+      - name: Check the secrets
+        if: github.event_name == 'release'
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          failed=0
+          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD; do
+            value="${!name}"
+            if [ -z "$value" ]; then
+              echo "::error::The secret $name of the maven-central environment is not set"
+              failed=1
+            elif [[ "$value" =~ [[:space:]] ]]; then
+              echo "::error::The secret $name holds a space or a line break, which a Central Portal user token never has: set it again without them"
+              failed=1
+            fi
+          done
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The secret SIGNING_KEY of the maven-central environment is not set"
+            failed=1
+          elif [[ "$SIGNING_KEY" != *"-----BEGIN PGP PRIVATE KEY BLOCK-----"* ]]; then
+            echo "::error::The secret SIGNING_KEY is not an exported private key: export it with gpg --armor --export-secret-keys"
+            failed=1
+          fi
+          exit $failed
       - name: Build
         run: ./gradlew build
       # Kept before publishing, as publishing cannot be undone: the next job attests and attaches these jars,
