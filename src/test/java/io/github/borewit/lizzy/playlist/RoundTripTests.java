@@ -13,7 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -58,8 +58,8 @@ public class RoundTripTests {
   }
 
   private static void roundTrip(final Sample sample, final SpecificPlaylistProvider provider) throws IOException {
-    if ("m3u".equals(provider.getId()) && !sample.entries.stream().allMatch(RoundTripTests::isLatin1)) {
-      // The M3U format is written in ISO-8859-1
+    if ("m3u".equals(provider.getId()) && !sample.entries.stream().allMatch(RoundTripTests::isWindows1252)) {
+      // The M3U format is written in windows-1252
       assertThrows(UnmappableTextException.class, () -> write(sample.playlist, provider));
       return;
     }
@@ -118,8 +118,8 @@ public class RoundTripTests {
     return entries;
   }
 
-  private static boolean isLatin1(final String text) {
-    return StandardCharsets.ISO_8859_1.newEncoder().canEncode(text);
+  private static boolean isWindows1252(final String text) {
+    return Charset.forName("windows-1252").newEncoder().canEncode(text);
   }
 
   private static boolean isAbsoluteUri(final String location) {

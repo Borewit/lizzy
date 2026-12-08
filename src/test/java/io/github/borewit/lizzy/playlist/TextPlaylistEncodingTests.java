@@ -25,15 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("Text encoding of PLS, MPCPL and PLP playlists")
 public class TextPlaylistEncodingTests {
 
-  private static final String LATIN_LOCATION = "café.mp3";
+  private static final String LATIN_LOCATION = "\u201Ccaf\u00E9\u201D \u2013 \u20AC.mp3";
   private static final String CYRILLIC_LOCATION = "Ж.mp3";
   private static final String BYTE_ORDER_MARK = "﻿";
 
   @ParameterizedTest(name = "{0} as {1}, byte order mark: {2}")
   @DisplayName("A playlist is written in the text encoding it has been read in, with its byte order mark")
   @CsvSource({
-    "pls, ISO-8859-1, false", "pls, UTF-8, false", "pls, UTF-8, true", "pls, UTF-16LE, true", "pls, UTF-16BE, true",
-    "mpcpl, ISO-8859-1, false", "mpcpl, UTF-8, false", "mpcpl, UTF-8, true", "mpcpl, UTF-16LE, true",
+    "pls, windows-1252, false", "pls, UTF-8, false", "pls, UTF-8, true", "pls, UTF-16LE, true", "pls, UTF-16BE, true",
+    "mpcpl, windows-1252, false", "mpcpl, UTF-8, false", "mpcpl, UTF-8, true", "mpcpl, UTF-16LE, true",
     "plp, UTF-16LE, false", "plp, UTF-16LE, true", "plp, UTF-8, true"})
   public void keepTextEncoding(final String providerId, final String charsetName, final boolean byteOrderMark) throws IOException {
     final Charset charset = Charset.forName(charsetName);
@@ -183,7 +183,7 @@ public class TextPlaylistEncodingTests {
 
   @ParameterizedTest(name = "{0}")
   @DisplayName("The text encoding of a PLP playlist without byte order mark is detected, and kept on writing")
-  @CsvSource({"UTF-16LE", "UTF-16BE", "UTF-8", "ISO-8859-1"})
+  @CsvSource({"UTF-16LE", "UTF-16BE", "UTF-8", "windows-1252"})
   public void detectTextEncodingOfPlp(final String charsetName) throws IOException {
     final Charset encoding = Charset.forName(charsetName);
     final byte[] original = bytes(text("plp", LATIN_LOCATION), encoding, false);

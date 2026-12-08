@@ -38,11 +38,11 @@ public class ByteOrderMarkTests {
   }
 
   @ParameterizedTest(name = "{0}")
-  @DisplayName("A playlist without byte order mark which is not valid UTF-8 is read as ISO-8859-1")
+  @DisplayName("A playlist without byte order mark which is not valid UTF-8 is read as windows-1252")
   @CsvSource({"pls", "mpcpl"})
-  public void readIso88591(final String providerId) throws IOException {
-    final String location = "caf\u00e9.mp3";
-    final byte[] playlist = text(providerId).replace(LOCATION, location).getBytes(StandardCharsets.ISO_8859_1);
+  public void readWindows1252(final String providerId) throws IOException {
+    final String location = "\u201Ccaf\u00e9\u201D \u2013 \u20AC.mp3";
+    final byte[] playlist = text(providerId).replace(LOCATION, location).getBytes(Charset.forName("windows-1252"));
 
     assertEquals(location, readLocation(providerId, playlist));
   }
