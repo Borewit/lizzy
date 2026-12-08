@@ -133,12 +133,6 @@ The JAXB classes of the XML playlist formats are generated from the XML schemas 
 ./gradlew clean publishToMavenLocal
 ```
 
-### Publish to Maven Central
+### Release
 
-Publishing signs the artifacts with the `gpg` command, and uploads them to the
-[OSSRH Staging API](https://central.sonatype.org/publish/publish-portal-ossrh-staging-api/) of the Central Portal.
-It needs the Gradle properties `ossrhUsername` and `ossrhPassword`, a Central Portal user token, for instance in `~/.gradle/gradle.properties`.
-
-```shell
-./gradlew publish
-```
+A release is published to Maven Central by publishing the draft release on GitHub, see [RELEASING.md](RELEASING.md).

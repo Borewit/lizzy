@@ -1,9 +1,12 @@
+import com.vanniktech.maven.publish.DeploymentValidation
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.SourcesJar
+
 plugins {
   id 'java-library'
-  id 'maven-publish'
-  id 'signing'
   id 'checkstyle'
   alias(libs.plugins.extra.java.module.info)
+  alias(libs.plugins.maven.publish)
 }
 
 repositories {
@@ -76,71 +79,61 @@ java {
   toolchain {
     languageVersion = JavaLanguageVersion.of(17)
   }
-  withSourcesJar()
-  withJavadocJar()
 }
 
 group = 'io.github.borewit'
 version = versionFromGitTag()
 description = 'Lizzy'
 
-publishing {
-  publications {
-    mavenJava(MavenPublication) {
-      from(components.java)
-      artifactId = 'lizzy'
+// Publishes to Maven Central with ./gradlew publishAndReleaseToMavenCentral, see .github/workflows/release.yml.
+// The credentials and the signing key come from the Gradle properties mavenCentralUsername, mavenCentralPassword,
+// signingInMemoryKey and signingInMemoryKeyPassword, in CI as ORG_GRADLE_PROJECT_ environment variables.
+// A version ending in -SNAPSHOT is published to the snapshot repository of Maven Central.
+mavenPublishing {
+  // Release automatically, and wait until Maven Central has published the release, not only validated it
+  publishToMavenCentral(true, DeploymentValidation.PUBLISHED)
+  signAllPublications()
+  // Maven Central requires a javadoc and a sources jar
+  configureBasedOnAppliedPlugins(new JavadocJar.Javadoc(), new SourcesJar.Sources())
 
-      pom {
-        name = 'Lizzy'
-        description = 'Multimedia playlist parser, supporting a wide range of playlist file formats.'
-        url = 'https://github.com/Borewit/lizzy'
-        packaging = 'jar'
-        licenses {
-          license {
-            name = 'MIT'
-            url = 'https://github.com/Borewit/lizzy/blob/main/LICENSE.txt'
-          }
-        }
-        developers {
-          developer {
-            id = 'Borewit'
-            name = 'Borewit'
-            timezone = 'Europe/Amsterdam'
-            url = 'https://github.com/Borewit'
-          }
-        }
-        contributors {
-          contributor {
-            name = 'Borewit'
-            timezone = 'Europe/Amsterdam'
-            url = 'https://github.com/Borewit'
-          }
-        }
-        scm {
-          connection = 'scm:git:https://github.com/Borewit/lizzy.git'
-          url = 'https://github.com/Borewit/lizzy'
-        }
+  coordinates('io.github.borewit', 'lizzy', version.toString())
+
+  pom {
+    name = 'Lizzy'
+    description = 'Multimedia playlist parser, supporting a wide range of playlist file formats.'
+    url = 'https://github.com/Borewit/lizzy'
+    packaging = 'jar'
+    licenses {
+      license {
+        name = 'MIT'
+        url = 'https://github.com/Borewit/lizzy/blob/main/LICENSE.txt'
       }
     }
-  }
-  repositories {
-    maven {
-      name = "OSSRH"
-      def releasesRepoUrl = 'https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/'
-      def snapshotsRepoUrl = 'https://central.sonatype.com/repository/maven-snapshots/'
-      url = version.endsWith('SNAPSHOT') ? snapshotsRepoUrl : releasesRepoUrl
-
-      credentials {
-        username = findProperty('ossrhUsername') ?: ""
-        password = findProperty('ossrhPassword') ?: ""
+    developers {
+      developer {
+        id = 'Borewit'
+        name = 'Borewit'
+        timezone = 'Europe/Amsterdam'
+        url = 'https://github.com/Borewit'
       }
+    }
+    contributors {
+      contributor {
+        name = 'Borewit'
+        timezone = 'Europe/Amsterdam'
+        url = 'https://github.com/Borewit'
+      }
+    }
+    scm {
+      connection = 'scm:git:https://github.com/Borewit/lizzy.git'
+      url = 'https://github.com/Borewit/lizzy'
     }
   }
 }
 
-signing {
-  useGpgCmd()
-  sign publishing.publications.mavenJava
+// Build the javadoc jar with the other jars, not only when publishing
+tasks.named('assemble') {
+  dependsOn 'plainJavadocJar'
 }
 
 // The lowest Java version Lizzy runs on: the JAXB 4 dependencies require Java 11

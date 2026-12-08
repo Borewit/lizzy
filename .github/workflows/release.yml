@@ -1,0 +1,120 @@
+name: Release
+
+# Publishing the release which Release Drafter prepares creates its tag, and runs this workflow:
+# it builds that tag and publishes it to Maven Central, then attaches the jars, with build provenance, to the release.
+# See RELEASING.md.
+on:
+  release:
+    types: [published]
+  # To finish a release which Maven Central has published, but whose jars have not been attested or attached:
+  # run it from the tag of the release. It does not publish, it checks that it built the jars Maven Central has.
+  workflow_dispatch:
+
+# One release at a time: a release which has started is not cancelled, and releases which wait are all kept
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # The secrets of the release are only available to this environment, which is limited to v* tags
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/artifact/io.github.borewit/lizzy/${{ steps.version.outputs.version }}
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+          # The version is taken from the tag, with git describe
+          fetch-depth: 0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: 17
+          distribution: corretto
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # A release does not write to the cache which pull requests read
+          cache-read-only: true
+      - name: Check the version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag $TAG is not a release version vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          version=$(./gradlew -q properties | sed -n 's/^version: //p')
+          echo "Tag $TAG, version $version"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::The version built from the tag $TAG is $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: ./gradlew build
+      # Kept before publishing, as publishing cannot be undone: the next job attests and attaches these jars,
+      # and if that job fails, Re-run failed jobs runs only that job again
+      - name: Keep the jars
+        uses: actions/upload-artifact@v7
+        with:
+          name: jars
+          path: build/libs/lizzy-${{ steps.version.outputs.version }}*.jar
+          if-no-files-found: error
+      - name: Publish to Maven Central
+        if: github.event_name == 'release'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        # Publishes the jars built above, and waits until Maven Central has published the release
+        run: ./gradlew publishAndReleaseToMavenCentral
+      - name: Check that Maven Central has these jars
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for jar in build/libs/lizzy-"$VERSION"*.jar; do
+            name=$(basename "$jar")
+            published=$(curl -sSf "https://repo1.maven.org/maven2/io/github/borewit/lizzy/$VERSION/$name.sha1")
+            built=$(sha1sum "$jar" | cut -d' ' -f1)
+            if [ "$published" != "$built" ]; then
+              echo "::error::$name built from the tag differs from the one on Maven Central"
+              exit 1
+            fi
+            echo "$name: same as on Maven Central"
+          done
+
+  attach:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      # Attach the jars to the GitHub release
+      contents: write
+      # Sign the build provenance with a short-lived certificate from GitHub's OIDC token
+      id-token: write
+      attestations: write
+    steps:
+      - name: Get the published jars
+        uses: actions/download-artifact@v8
+        with:
+          name: jars
+          path: jars
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: jars/*.jar
+      - name: Attach the jars to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: gh release upload "$TAG" jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber
