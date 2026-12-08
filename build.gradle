@@ -163,7 +163,8 @@ tasks.withType(Javadoc).configureEach {
   options.encoding = 'UTF-8'
 }
 
-// Run the tests on another Java version than the toolchain, for instance the lowest supported one: -PtestJavaVersion=11
+// Run the tests on another Java version than the toolchain, for instance the latest LTS: -PtestJavaVersion=25.
+// JUnit 6 requires Java 17: the smokeTest task checks Java 11.
 def testJavaVersion = providers.gradleProperty('testJavaVersion')
 if (testJavaVersion.isPresent()) {
   tasks.withType(Test).configureEach {
