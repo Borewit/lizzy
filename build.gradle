@@ -227,7 +227,15 @@ def versionFromGitTag() {
     commandLine 'git', 'describe', '--tags', '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--long', '--dirty'
     ignoreExitValue = true
   }
-  if (describe.result.get().exitValue != 0) {
+  int exitValue
+  try {
+    exitValue = describe.result.get().exitValue
+  } catch (Exception e) {
+    // git is not installed, so it cannot be started
+    logger.warn("git describe cannot run (${e.message}), the version is 0.0.0-SNAPSHOT")
+    return '0.0.0-SNAPSHOT'
+  }
+  if (exitValue != 0) {
     logger.warn('No version tag found with git describe, the version is 0.0.0-SNAPSHOT')
     return '0.0.0-SNAPSHOT'
   }
