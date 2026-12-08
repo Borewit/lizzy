@@ -280,6 +280,11 @@ sourceSets {
   }
 }
 
+dependencies {
+  // Logging implementation used while running the smoke test
+  smokeTestRuntimeOnly libs.log4j.core
+}
+
 tasks.named('compileSmokeTestJava', JavaCompile) {
   options.release = javaRelease
 }

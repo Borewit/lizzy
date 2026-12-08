@@ -59,18 +59,24 @@ public final class SmokeTest {
         continue;
       }
       for (final SpecificPlaylistProvider provider : providers) {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
-          final SpecificPlaylist converted = provider.toSpecificPlaylist(playlist);
-          final ByteArrayOutputStream out = new ByteArrayOutputStream();
-          converted.writeTo(out);
+          provider.toSpecificPlaylist(playlist).writeTo(out);
+        } catch (UnmappableTextException | IllegalArgumentException e) {
+          // A playlist format which cannot hold the characters or the structure of the sample
+          continue;
+        } catch (Exception e) {
+          failures.add(name + " as " + provider.getId() + ": " + e);
+          continue;
+        }
+        // Whatever Lizzy has written, it must read back
+        try {
           if (provider.readFrom(new ByteArrayInputStream(out.toByteArray())) == null) {
             failures.add(name + " as " + provider.getId() + ": not read back");
           }
           conversions++;
-        } catch (UnmappableTextException | IllegalArgumentException e) {
-          // A playlist format which cannot hold the characters or the structure of the sample
         } catch (Exception e) {
-          failures.add(name + " as " + provider.getId() + ": " + e);
+          failures.add(name + " as " + provider.getId() + ", read back: " + e);
         }
       }
     }
