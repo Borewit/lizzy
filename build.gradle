@@ -279,6 +279,7 @@ def hasUntrackedFiles() {
     commandLine 'git', 'status', '--porcelain', '--untracked-files=normal'
   }
   return status.standardOutput.asText.get().readLines().any { it.startsWith('??') }
+}
 
 // A smoke test on the lowest Java version Lizzy supports, on which the JUnit tests cannot run, because JUnit 6 requires Java 17.
 // Run on another Java version with -PsmokeTestJavaVersion=25
