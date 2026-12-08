@@ -78,6 +78,10 @@ extraJavaModuleInfo {
 }
 
 java {
+  // The JDK which builds Lizzy, whatever JDK runs Gradle
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(17)
+  }
   withSourcesJar()
   withJavadocJar()
 }
@@ -145,11 +149,10 @@ signing {
   sign publishing.publications.mavenJava
 }
 
-// The Java version the classes of Lizzy are compiled for.
-// This is not the lowest Java version Lizzy runs on: the JAXB 4 dependencies require Java 11.
-def javaRelease = 9
+// The lowest Java version Lizzy runs on: the JAXB 4 dependencies require Java 11
+def javaRelease = 11
 
-// Compile against the API of that Java version, whatever JDK runs the build
+// Compile against the API of that Java version, with the JDK of the toolchain
 tasks.named('compileJava', JavaCompile) {
   options.release = javaRelease
 }
