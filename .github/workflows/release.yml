@@ -1,0 +1,74 @@
+name: Release
+
+# Publishing the release which Release Drafter prepares creates its tag, and runs this workflow:
+# it builds that tag, publishes it to Maven Central, and attaches the jars, with build provenance, to the release.
+# See RELEASING.md.
+on:
+  release:
+    types: [published]
+
+# One release at a time, and a release which has started is not cancelled
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # The secrets of the release are only available to this environment, which can be limited to v* tags and require an approval
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/artifact/io.github.borewit/lizzy/${{ steps.version.outputs.version }}
+    permissions:
+      # Attach the jars to the GitHub release
+      contents: write
+      # Sign the build provenance with a short-lived certificate from GitHub's OIDC token
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          # The version is taken from the tag, with git describe
+          fetch-depth: 0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: 17
+          distribution: corretto
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # A release does not write to the cache which pull requests read
+          cache-read-only: true
+      - name: Check the version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(./gradlew -q properties | sed -n 's/^version: //p')
+          echo "Tag $TAG, version $version"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::The tag $TAG is not a release version vMAJOR.MINOR.PATCH, or the version built from it is $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: ./gradlew build
+      - name: Publish to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        # Waits until Maven Central has validated the deployment, and releases it
+        run: ./gradlew publishAndReleaseToMavenCentral
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: build/libs/lizzy-${{ steps.version.outputs.version }}*.jar
+      - name: Attach the jars to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" build/libs/lizzy-${{ steps.version.outputs.version }}*.jar --clobber

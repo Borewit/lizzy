@@ -1,0 +1,68 @@
+# Releasing Lizzy
+
+A release is made by publishing the draft release on GitHub. Everything else is done by the
+[Release workflow](.github/workflows/release.yml).
+
+## Making a release
+
+1. Open the [releases](https://github.com/Borewit/lizzy/releases) of the repository.
+   [Release Drafter](.github/workflows/release-drafter.yml) keeps a draft release up to date with every merged pull request.
+   Its version follows from the labels of these pull requests: `API change` gives a major release, `enhancement` a minor release,
+   anything else a patch release.
+2. Check the release notes and the version, edit the draft if needed, and click **Publish release**.
+   This creates the tag, like `v4.1.3`, on the latest commit of `main`.
+3. The Release workflow starts. If the `maven-central` environment requires an approval, approve the deployment under **Actions**.
+   The workflow:
+   - builds the tag and runs the tests; the version is taken from the tag;
+   - signs the artifacts, uploads them to the Central Portal, and waits until Maven Central has validated and released them;
+   - creates a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) of the jars;
+   - attaches the jars to the GitHub release.
+4. The release appears on [Maven Central](https://central.sonatype.com/artifact/io.github.borewit/lizzy) within about 30 minutes.
+
+Anyone can check that a jar has been built by this workflow from this repository:
+
+```shell
+gh attestation verify lizzy-4.1.3.jar --repo Borewit/lizzy
+```
+
+### If the workflow fails
+
+- Before **Publish to Maven Central** nothing has been published: fix the cause and use **Re-run jobs**,
+  or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
+- A version which Maven Central has released can never be changed or removed: release a new patch version instead.
+
+## One-time setup
+
+Maven Central does not support OIDC trusted publishing, as npm and PyPI do, so the workflow needs a Central Portal token and a signing key.
+They are stored as secrets of a GitHub environment, which only a workflow running for a release tag can read.
+
+1. **Central Portal token.** Sign in to the [Central Portal](https://central.sonatype.com/) with the account which owns the
+   `io.github.borewit` namespace, open **View Account**, and click **Generate User Token**.
+   It gives a username and a password, which are not the ones you sign in with.
+2. **Signing key.** Maven Central requires a PGP signature, with a key published on a key server.
+   Export the key which signed the earlier releases, or create a new one and publish it with `gpg --keyserver keys.openpgp.org --send-keys <key id>`:
+   ```shell
+   gpg --armor --export-secret-keys <key id>
+   ```
+3. **Environment.** In the repository settings, open **Environments** and create `maven-central`.
+   - Under **Deployment branches and tags**, choose **Selected branches and tags** and add the tag rule `v*`.
+   - Optionally, add yourself under **Required reviewers**, so every release waits for your approval.
+   - Add these environment secrets:
+
+     | Secret | Value |
+     |---|---|
+     | `MAVEN_CENTRAL_USERNAME` | the username of the user token |
+     | `MAVEN_CENTRAL_PASSWORD` | the password of the user token |
+     | `SIGNING_KEY` | the exported key, including the `BEGIN` and `END` lines |
+     | `SIGNING_KEY_PASSWORD` | the passphrase of the key |
+
+   With the GitHub CLI, for instance: `gpg --armor --export-secret-keys <key id> | gh secret set SIGNING_KEY --env maven-central`.
+
+## Publishing from a computer
+
+Publishing without the workflow is still possible, with the same Gradle properties in `~/.gradle/gradle.properties`
+(`mavenCentralUsername`, `mavenCentralPassword`, `signingInMemoryKey`, `signingInMemoryKeyPassword`), from a checkout of the tag:
+
+```shell
+./gradlew publishAndReleaseToMavenCentral
+```
