@@ -15,34 +15,53 @@ Lizzy has been forked from [sourceforge.net/projects/lizzy](https://sourceforge.
 
 ## Features
 
-* Automatic detection of the type of input playlist</li>
-* Information on playlist format support by some media players (input and output)</li>
-* Physical access to the individual contents of a playlist is not required (performed on demand)</li>
-* Information on playlist items (media contents): MIME type, length, duration, width/height</li>
-* Powerful yet simple generic playlist representation</li>
-* Direct handling of a given specific playlist type (e.g. ASX, WPL) is possible</li>
-* Playlist normalization (empty items removal, simplification, reduction)</li>
+* Automatic detection of the type of input playlist
+* Information on playlist format support by some media players (input and output)
+* Physical access to the individual contents of a playlist is not required (performed on demand)
+* Information on playlist items (media contents): MIME type, length, duration, width/height
+* Powerful yet simple generic playlist representation
+* Direct handling of a given specific playlist type (e.g. ASX, WPL) is possible
+* Playlist normalization (empty items removal, simplification, reduction)
 
 ## Supported Playlist Formats
 
-| Extension               | Playlist type                                                                                                                                                            |
-|-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `.asx`,`.wmx`, `.wax`   | [Advanced Stream Redirector (ASX)](https://en.wikipedia.org/wiki/Advanced_Stream_Redirector)                                                                             |
-| `.atom`                 | [Atom Document](https://en.wikipedia.org/wiki/Atom_(web_standard)), [RFC4287](https://www.ietf.org/rfc/rfc4287.txt)                                                      |
-| `.b4s`                  | Winamp playlist versions 3 and later                                                                                                                                     |
-| `.jspf`                 | [JSPF is JSON XSPF](https://www.xspf.org/jspf)                                                                                                                           |
-| `.m3u`, `.m3u8`, `.m4u` | [Winamp M3U](https://en.wikipedia.org/wiki/M3U)                                                                                                                          |
-| `.mpcpl`                | [Media Player Classic](https://en.wikipedia.org/wiki/Media_Player_Classic) Playlist                                                                                      |
-| `.pla`                  | iRiver iQuickList File                                                                                                                                                   |
-| `.plist`, `.xml`        | [Property list](https://en.wikipedia.org/wiki/Property_list), [iTunes Library File](https://www.xml.com/pub/a/2004/11/03/itunes.html)                                    |
-| `.plp`                  | Sansa Playlist File                                                                                                                                                      |
-| `.pls`                  | [Winamp PLSv2 Playlist](https://en.wikipedia.org/wiki/PLS_(file_format))                                                                                                 |
-| `.ram`                  | [Real Audio Metadata (RAM)](https://en.wikipedia.org/wiki/RealAudio#File_extensions)                                                                                     |
-| `.rmp`                  | [Real Metadata Package (RMP)](https://extension.informer.com/rmp/)                                                                                                       |
-| `.rss`                  | [RSS Document](https://en.wikipedia.org/wiki/RSS)                                                                                                                        |
-| `.smil`                 | [Synchronized Multimedia Integration Language (SMIL)](https://en.wikipedia.org/wiki/Synchronized_Multimedia_Integration_Language), [W3C](https://www.w3.org/AudioVideo/) |                                           |
-| `.wpl`                  | [Windows Media Player Playlist (WPL)](https://en.wikipedia.org/wiki/Windows_Media_Player_Playlist)                                                                       |
-| `.xspf`                 | [XML Shareable Playlist Format (XSPF)](https://xspf.org/)                                                                                                                |
+| Extension                       | Playlist type                                                                                                                                                            | Text encoding                     |
+|---------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------|
+| `.asx`, `.wmx`, `.wvx`, `.wax`  | [Advanced Stream Redirector (ASX)](https://en.wikipedia.org/wiki/Advanced_Stream_Redirector)                                                                             | XML, written as US-ASCII          |
+| `.atom`, `.xml`                 | [Atom Document](https://en.wikipedia.org/wiki/Atom_(web_standard)), [RFC4287](https://www.ietf.org/rfc/rfc4287.txt)                                                      | XML                               |
+| `.b4s`, `.bpl`                  | Winamp playlist versions 3 and later                                                                                                                                     | XML                               |
+| `.jspf`                         | [JSPF is JSON XSPF](https://www.xspf.org/jspf)                                                                                                                           | JSON, written as UTF-8            |
+| `.m3u`, `.m4u`, `.ram`          | [Winamp M3U](https://en.wikipedia.org/wiki/M3U), [Real Audio Metadata (RAM)](https://en.wikipedia.org/wiki/RealAudio#File_extensions)                                    | ISO-8859-1, see below             |
+| `.m3u8`                         | [Winamp M3U](https://en.wikipedia.org/wiki/M3U) in UTF-8                                                                                                                 | UTF-8, see below                  |
+| `.mpcpl`                        | [Media Player Classic](https://en.wikipedia.org/wiki/Media_Player_Classic) Playlist                                                                                      | UTF-8, see below                  |
+| `.pla`                          | iRiver iQuickList File                                                                                                                                                   | Binary, file names in UTF-16BE    |
+| `.plist`, `.xml`                | [Property list](https://en.wikipedia.org/wiki/Property_list), [iTunes Library File](https://www.xml.com/pub/a/2004/11/03/itunes.html)                                    | XML, written as UTF-8             |
+| `.plp`                          | Sansa Playlist File                                                                                                                                                      | UTF-16LE, see below               |
+| `.pls`                          | [Winamp PLSv2 Playlist](https://en.wikipedia.org/wiki/PLS_(file_format))                                                                                                 | UTF-8, see below                  |
+| `.rmp`                          | [Real Metadata Package (RMP)](https://extension.informer.com/rmp/)                                                                                                       | XML, written as US-ASCII          |
+| `.rss`, `.xml`                  | [RSS Document](https://en.wikipedia.org/wiki/RSS)                                                                                                                        | XML                               |
+| `.smil`, `.smi`                 | [Synchronized Multimedia Integration Language (SMIL)](https://en.wikipedia.org/wiki/Synchronized_Multimedia_Integration_Language), [W3C](https://www.w3.org/AudioVideo/) | XML                               |
+| `.wpl`                          | [Windows Media Player Playlist (WPL)](https://en.wikipedia.org/wiki/Windows_Media_Player_Playlist)                                                                       | XML                               |
+| `.xspf`                         | [XML Shareable Playlist Format (XSPF)](https://xspf.org/)                                                                                                                | XML                               |
+
+### Text encoding
+
+An XML playlist is read in the text encoding given by its byte order mark or its XML declaration.
+If it gives none, it is read in UTF-8, except ASX and RMP, which are read as US-ASCII.
+It is written in UTF-8, unless the table says otherwise.
+
+A text playlist (M3U, M3U8, PLS, MPCPL and PLP) is read in the text encoding given by its byte order mark.
+Without byte order mark, the text encoding is detected:
+* An M3U playlist with non-ASCII characters which is valid UTF-8 is read as UTF-8.
+* An M3U8, PLS or MPCPL playlist which is not valid UTF-8 is read as ISO-8859-1.
+* A PLP playlist is read as UTF-16LE or UTF-16BE, depending on its first character, or as UTF-8 or ISO-8859-1 if it is not UTF-16.
+
+A text playlist is written in the text encoding it has been read in, with its byte order mark, and a new playlist in the text encoding of the table.
+A PLS, MPCPL or PLP playlist is written in the text encoding of the table instead,
+if the text encoding it has been read in cannot represent its text, or if the text would not be read back the same without byte order mark.
+Writing an M3U playlist with a character its text encoding cannot represent fails with an `UnmappableTextException`,
+unless `setUtf8Fallback(true)` has been called, which writes it as UTF-8 with byte order mark.
+Text which no text encoding can represent, like an unpaired surrogate, always fails with an `UnmappableTextException`.
 
 ## License
 
@@ -93,30 +112,31 @@ public class ReadPlaylistExample {
 
 ## Build
 
-In order to build Lizzy from the sources, you first have to download and install the following tools:
+Lizzy is built with the [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html), which downloads the right Gradle version itself.
+The only requirement is a Java JDK, version 17 or later, to run Gradle, either on the `PATH` or set with `JAVA_HOME`.
+The build compiles with a JDK 17 [toolchain](https://docs.gradle.org/current/userguide/toolchains.html), which Gradle downloads if it is not installed.
+The library is compiled for Java 11, the lowest version its JAXB dependency runs on.
 
-1. Install a Java JDK, version 17 or later. The library itself is compiled for Java 11, the lowest version its JAXB dependency runs on.
-1. Install [Gradle](https://gradle.org/)
-1. You may have to set `JAVA_HOME` and directory `bin` folder of the Maven installation to
-   your [PATH System variable](https://en.wikipedia.org/wiki/PATH_(variable)).
-
-Execute the following command in order to build the distribution and store it in your local Maven cache:
-
-## Build
-
-### Publish local
-
-Publish to local Maven repository:
+Build the library and run the tests:
 
 ```shell
-./gradlew :clean :publishToMavenLocal
+./gradlew build
+```
+
+The JAXB classes of the XML playlist formats are generated from the XML schemas in `src/main/schema` as part of the build.
+
+### Publish to the local Maven repository
+
+```shell
+./gradlew clean publishToMavenLocal
 ```
 
 ### Publish to Maven Central
 
-Publish to local Sonatype Maven Central - Sonatype:
+Publishing signs the artifacts with the `gpg` command, and uploads them to the
+[OSSRH Staging API](https://central.sonatype.org/publish/publish-portal-ossrh-staging-api/) of the Central Portal.
+It needs the Gradle properties `ossrhUsername` and `ossrhPassword`, a Central Portal user token, for instance in `~/.gradle/gradle.properties`.
 
 ```shell
-./gradlew :sign
-./gradlew :publish
+./gradlew publish
 ```
