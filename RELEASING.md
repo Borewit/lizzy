@@ -14,7 +14,7 @@ A release is made by publishing the draft release on GitHub. Everything else is 
 3. The Release workflow starts. If the `maven-central` environment requires an approval, approve the deployment under **Actions**.
    The workflow:
    - builds the tag and runs the tests; the version is taken from the tag;
-   - signs the artifacts, uploads them to the Central Portal, and waits until Maven Central has published them;
+   - signs the artifacts, uploads them to the Central Portal, and waits up to 2 hours until Maven Central has published them;
    - creates a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) of the jars;
    - attaches the jars to the GitHub release.
 4. When the workflow has finished, the release is on [Maven Central](https://central.sonatype.com/artifact/io.github.borewit/lizzy);
@@ -30,6 +30,8 @@ gh attestation verify lizzy-4.2.0.jar --repo Borewit/lizzy --signer-workflow Bor
 
 The workflow has two jobs: **publish**, which publishes to Maven Central, and **attach**, which attests and attaches the jars.
 
+- If **Check the secrets** fails, its error names the secret which is not set, holds a space or a line break, or is not a private key:
+  set that secret again, and use **Re-run all jobs**.
 - If **publish** fails before its **Publish to Maven Central** step, nothing has been published: fix the cause and use **Re-run all jobs**,
   or, if the fix has to be in the release itself, delete the GitHub release and its tag, merge the fix, and publish the release again.
 - If **publish** fails in **Publish to Maven Central**, check the [deployments on the Central Portal](https://central.sonatype.com/publishing/deployments).
