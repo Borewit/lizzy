@@ -35,7 +35,7 @@ The workflow has two jobs: **publish**, which publishes to Maven Central, and **
 - If **publish** fails in **Publish to Maven Central**, check the deployment on the [Central Portal](https://central.sonatype.com/publishing/deployments).
   If it has not been published, drop it there, and re-run the jobs.
 - If **attach** fails, the release is on Maven Central already: use **Re-run failed jobs**.
-  This runs only **attach** again, with the jars which **publish** has kept, so the published version is not built or published again.
+  This runs only **attach** again, with the jars which **publish** kept before publishing, so the published version is not built or published again.
 - A version which Maven Central has published can never be changed or removed: release a new patch version instead.
 
 ## One-time setup
@@ -71,9 +71,9 @@ Publishing without the workflow is still possible, from a clean checkout of the 
 The exported key has several lines, which a `gradle.properties` file cannot hold, so give it, and the other properties, as environment variables:
 
 ```shell
-export ORG_GRADLE_PROJECT_mavenCentralUsername=<username of the user token>
-export ORG_GRADLE_PROJECT_mavenCentralPassword=<password of the user token>
+export ORG_GRADLE_PROJECT_mavenCentralUsername='<username of the user token>'
+read -rs -p 'Password of the user token: ' ORG_GRADLE_PROJECT_mavenCentralPassword; echo; export ORG_GRADLE_PROJECT_mavenCentralPassword
 export ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --armor --export-secret-keys <key id>)"
-export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword=<passphrase of the key>
+read -rs -p 'Passphrase of the key: ' ORG_GRADLE_PROJECT_signingInMemoryKeyPassword; echo; export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword
 ./gradlew publishAndReleaseToMavenCentral
 ```

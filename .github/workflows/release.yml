@@ -7,10 +7,11 @@ on:
   release:
     types: [published]
 
-# One release at a time, and a release which has started is not cancelled
+# One release at a time: a release which has started is not cancelled, and releases which wait are all kept
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   publish:
@@ -57,21 +58,22 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build
         run: ./gradlew build
+      # Kept before publishing, as publishing cannot be undone: the next job attests and attaches these jars,
+      # and if that job fails, Re-run failed jobs runs only that job again
+      - name: Keep the jars
+        uses: actions/upload-artifact@v7
+        with:
+          name: jars
+          path: build/libs/lizzy-${{ steps.version.outputs.version }}*.jar
+          if-no-files-found: error
       - name: Publish to Maven Central
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        # Waits until Maven Central has published the release
+        # Publishes the jars built above, and waits until Maven Central has published the release
         run: ./gradlew publishAndReleaseToMavenCentral
-      # The jars which have been published, for the next job: if that fails, Re-run failed jobs runs only that job again
-      - name: Keep the published jars
-        uses: actions/upload-artifact@v7
-        with:
-          name: jars
-          path: build/libs/lizzy-${{ steps.version.outputs.version }}*.jar
-          if-no-files-found: error
 
   attach:
     needs: publish
