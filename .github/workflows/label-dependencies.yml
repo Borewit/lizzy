@@ -32,12 +32,18 @@ jobs:
             exit 0
           fi
 
-          # Declarations of the Gradle configurations which end up in the published library
-          runtime=$(grep -E '^[[:space:]]*(api|implementation|runtimeOnly|compileOnlyApi)[[:space:](]' build.gradle || true)
+          # Declarations of the Gradle configurations which end up in the published library,
+          # as aliases of the version catalog: libs.log4j.api is the library log4j-api
+          aliases=$(grep -E '^[[:space:]]*(api|implementation|runtimeOnly|compileOnlyApi)[[:space:](]' build.gradle \
+            | grep -oE 'libs\.[A-Za-z0-9.]+' | sed 's/^libs\.//; s/\./-/g' || true)
+          # The modules of these libraries in the version catalog, as group:artifact
+          runtime=$(for alias in $aliases; do
+            grep -E "^${alias}[[:space:]]*=" gradle/libs.versions.toml | grep -oE 'module = "[^"]+"' | sed 's/^module = "//; s/"$//'
+          done)
 
           label=dev-dependencies
           while IFS= read -r name; do
-            if printf '%s\n' "$runtime" | grep -qF -- "$name:"; then
+            if printf '%s\n' "$runtime" | grep -qxF -- "$name"; then
               echo "$name: run-time dependency"
               label=dependencies
             else
