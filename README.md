@@ -31,7 +31,7 @@ Lizzy has been forked from [sourceforge.net/projects/lizzy](https://sourceforge.
 | `.atom`, `.xml`                 | [Atom Document](https://en.wikipedia.org/wiki/Atom_(web_standard)), [RFC4287](https://www.ietf.org/rfc/rfc4287.txt)                                                      | XML                               |
 | `.b4s`, `.bpl`                  | Winamp playlist versions 3 and later                                                                                                                                     | XML                               |
 | `.jspf`                         | [JSPF is JSON XSPF](https://www.xspf.org/jspf)                                                                                                                           | JSON, written as UTF-8            |
-| `.m3u`, `.m4u`, `.ram`          | [Winamp M3U](https://en.wikipedia.org/wiki/M3U), [Real Audio Metadata (RAM)](https://en.wikipedia.org/wiki/RealAudio#File_extensions)                                    | ISO-8859-1, see below             |
+| `.m3u`, `.m4u`, `.ram`          | [Winamp M3U](https://en.wikipedia.org/wiki/M3U), [Real Audio Metadata (RAM)](https://en.wikipedia.org/wiki/RealAudio#File_extensions)                                    | windows-1252, see below           |
 | `.m3u8`                         | [Winamp M3U](https://en.wikipedia.org/wiki/M3U) in UTF-8                                                                                                                 | UTF-8, see below                  |
 | `.mpcpl`                        | [Media Player Classic](https://en.wikipedia.org/wiki/Media_Player_Classic) Playlist                                                                                      | UTF-8, see below                  |
 | `.pla`                          | iRiver iQuickList File                                                                                                                                                   | Binary, file names in UTF-16BE    |
@@ -53,8 +53,8 @@ It is written in UTF-8, unless the table says otherwise.
 A text playlist (M3U, M3U8, PLS, MPCPL and PLP) is read in the text encoding given by its byte order mark.
 Without byte order mark, the text encoding is detected:
 * An M3U playlist with non-ASCII characters which is valid UTF-8 is read as UTF-8.
-* An M3U8, PLS or MPCPL playlist which is not valid UTF-8 is read as ISO-8859-1.
-* A PLP playlist is read as UTF-16LE or UTF-16BE, depending on its first character, or as UTF-8 or ISO-8859-1 if it is not UTF-16.
+* An M3U8, PLS or MPCPL playlist which is not valid UTF-8 is read as windows-1252.
+* A PLP playlist is read as UTF-16LE or UTF-16BE, depending on its first character, or as UTF-8 or windows-1252 if it is not UTF-16.
 
 A text playlist is written in the text encoding it has been read in, with its byte order mark, and a new playlist in the text encoding of the table.
 A PLS, MPCPL or PLP playlist is written in the text encoding of the table instead,
