@@ -54,6 +54,37 @@ public class TextPlaylistEncodingTests {
   }
 
   @ParameterizedTest(name = "{0}")
+  @DisplayName("Every byte of a playlist which is not Unicode is written back as it was read, also the five bytes without character in windows-1252")
+  @CsvSource({"pls", "mpcpl"})
+  public void keepEveryWindows1252Byte(final String providerId) throws IOException {
+    final StringBuilder location = new StringBuilder();
+    for (int b = 0x80; b <= 0xFF; b++) {
+      location.append((char) b);
+    }
+    // The characters U+0080 to U+00FF are the bytes 0x80 to 0xFF in ISO-8859-1
+    final byte[] original = bytes(text(providerId, location + ".mp3"), StandardCharsets.ISO_8859_1, false);
+
+    final AbstractTextPlaylist playlist = read(providerId, original);
+
+    assertEquals("windows-1252", playlist.getTextEncoding().name(), "Text encoding");
+    final String read = ((Media) playlist.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString();
+    assertFalse(read.contains("\uFFFD"), read);
+    assertTrue(read.contains("\u20AC\u0081"), read);
+    // The line separator written is the one of the platform
+    final byte[] locationBytes = (location + ".mp3").getBytes(StandardCharsets.ISO_8859_1);
+    assertTrue(indexOf(write(playlist), locationBytes) >= 0, "Bytes of the location written");
+  }
+
+  private static int indexOf(final byte[] array, final byte[] part) {
+    for (int i = 0; i + part.length <= array.length; i++) {
+      if (Arrays.equals(Arrays.copyOfRange(array, i, i + part.length), part)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  @ParameterizedTest(name = "{0}")
   @DisplayName("A playlist which cannot be written in its text encoding is written in the text encoding of its format")
   @CsvSource({"pls, UTF-8", "mpcpl, UTF-8", "plp, UTF-16LE"})
   public void writeUnmappableText(final String providerId, final String formatCharsetName) throws IOException {

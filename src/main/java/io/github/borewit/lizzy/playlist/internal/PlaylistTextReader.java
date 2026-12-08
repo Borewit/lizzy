@@ -23,8 +23,10 @@ public final class PlaylistTextReader {
   /**
    * The text encoding of a playlist which is not in a Unicode encoding: windows-1252, which Windows writes such playlists in.
    * It is ISO-8859-1 with printable characters, like the euro sign and typographic quotes, in place of the control characters 0x80 to 0x9F.
+   * The five bytes which have no character in windows-1252 are read as the control characters of the same value, as Windows does,
+   * so every byte is written back as it was read.
    */
-  public static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+  public static final Charset WINDOWS_1252 = new Windows1252();
 
   /**
    * The text encoding of a playlist which has no byte order mark, and is not valid UTF-8.

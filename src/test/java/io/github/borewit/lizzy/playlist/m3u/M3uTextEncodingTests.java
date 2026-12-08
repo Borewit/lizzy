@@ -131,6 +131,39 @@ public class M3uTextEncodingTests {
     assertArrayEquals(content, write(m3u8), "Content written");
   }
 
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("Every byte of a playlist which is not Unicode is written back as it was read, also the five bytes without character in windows-1252")
+  @CsvSource({"m3u", "m3u8"})
+  public void keepEveryWindows1252Byte(final String providerId) throws IOException {
+    final byte[] content = withEveryHighByte();
+    final AbstractM3UProvider provider = "m3u".equals(providerId) ? new M3UProvider() : new M3U8Provider();
+    final AbstractM3U m3u;
+    try (InputStream in = new ByteArrayInputStream(content)) {
+      m3u = (AbstractM3U) provider.readFrom(in);
+    }
+
+    assertEquals("windows-1252", m3u.getTextEncoding().name(), "Text encoding");
+    final String location = m3u.getResources().get(0).getLocation();
+    assertEquals('\u0081', location.charAt(location.indexOf('\u20AC') + 1), "Byte 0x81");
+    assertFalse(location.contains("\uFFFD"), "Replacement character");
+    assertArrayEquals(content, write(m3u), "Content written");
+  }
+
+  /**
+   * @return a playlist of one location, with every byte from 0x80 to 0xFF, which is not valid UTF-8.
+   */
+  static byte[] withEveryHighByte() {
+    final byte[] prefix = "C:\\Music\\".getBytes(StandardCharsets.US_ASCII);
+    final byte[] suffix = (".mp3" + System.lineSeparator()).getBytes(StandardCharsets.US_ASCII);
+    final byte[] content = new byte[prefix.length + 128 + suffix.length];
+    System.arraycopy(prefix, 0, content, 0, prefix.length);
+    for (int b = 0x80; b <= 0xFF; b++) {
+      content[prefix.length + b - 0x80] = (byte) b;
+    }
+    System.arraycopy(suffix, 0, content, prefix.length + 128, suffix.length);
+    return content;
+  }
+
   @Test
   @DisplayName("Read .m3u8 with ASCII characters only as UTF-8")
   public void readAsciiM3u8() throws IOException {
