@@ -25,15 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("Text encoding of PLS, MPCPL and PLP playlists")
 public class TextPlaylistEncodingTests {
 
-  private static final String LATIN_LOCATION = "café.mp3";
+  private static final String LATIN_LOCATION = "\u201Ccaf\u00E9\u201D \u2013 \u20AC.mp3";
   private static final String CYRILLIC_LOCATION = "Ж.mp3";
   private static final String BYTE_ORDER_MARK = "﻿";
 
   @ParameterizedTest(name = "{0} as {1}, byte order mark: {2}")
   @DisplayName("A playlist is written in the text encoding it has been read in, with its byte order mark")
   @CsvSource({
-    "pls, ISO-8859-1, false", "pls, UTF-8, false", "pls, UTF-8, true", "pls, UTF-16LE, true", "pls, UTF-16BE, true",
-    "mpcpl, ISO-8859-1, false", "mpcpl, UTF-8, false", "mpcpl, UTF-8, true", "mpcpl, UTF-16LE, true",
+    "pls, windows-1252, false", "pls, UTF-8, false", "pls, UTF-8, true", "pls, UTF-16LE, true", "pls, UTF-16BE, true",
+    "mpcpl, windows-1252, false", "mpcpl, UTF-8, false", "mpcpl, UTF-8, true", "mpcpl, UTF-16LE, true",
     "plp, UTF-16LE, false", "plp, UTF-16LE, true", "plp, UTF-8, true"})
   public void keepTextEncoding(final String providerId, final String charsetName, final boolean byteOrderMark) throws IOException {
     final Charset charset = Charset.forName(charsetName);
@@ -51,6 +51,37 @@ public class TextPlaylistEncodingTests {
     final AbstractTextPlaylist readBack = read(providerId, written);
     assertEquals(charset, readBack.getTextEncoding(), "Text encoding read back");
     assertEquals(byteOrderMark, readBack.hasByteOrderMark(), "Byte order mark read back");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("Every byte of a playlist which is not Unicode is written back as it was read, also the five bytes without character in windows-1252")
+  @CsvSource({"pls", "mpcpl"})
+  public void keepEveryWindows1252Byte(final String providerId) throws IOException {
+    final StringBuilder location = new StringBuilder();
+    for (int b = 0x80; b <= 0xFF; b++) {
+      location.append((char) b);
+    }
+    // The characters U+0080 to U+00FF are the bytes 0x80 to 0xFF in ISO-8859-1
+    final byte[] original = bytes(text(providerId, location + ".mp3"), StandardCharsets.ISO_8859_1, false);
+
+    final AbstractTextPlaylist playlist = read(providerId, original);
+
+    assertEquals("windows-1252", playlist.getTextEncoding().name(), "Text encoding");
+    final String read = ((Media) playlist.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString();
+    assertFalse(read.contains("\uFFFD"), read);
+    assertTrue(read.contains("\u20AC\u0081"), read);
+    // The line separator written is the one of the platform
+    final byte[] locationBytes = (location + ".mp3").getBytes(StandardCharsets.ISO_8859_1);
+    assertTrue(indexOf(write(playlist), locationBytes) >= 0, "Bytes of the location written");
+  }
+
+  private static int indexOf(final byte[] array, final byte[] part) {
+    for (int i = 0; i + part.length <= array.length; i++) {
+      if (Arrays.equals(Arrays.copyOfRange(array, i, i + part.length), part)) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   @ParameterizedTest(name = "{0}")
@@ -183,7 +214,7 @@ public class TextPlaylistEncodingTests {
 
   @ParameterizedTest(name = "{0}")
   @DisplayName("The text encoding of a PLP playlist without byte order mark is detected, and kept on writing")
-  @CsvSource({"UTF-16LE", "UTF-16BE", "UTF-8", "ISO-8859-1"})
+  @CsvSource({"UTF-16LE", "UTF-16BE", "UTF-8", "windows-1252"})
   public void detectTextEncodingOfPlp(final String charsetName) throws IOException {
     final Charset encoding = Charset.forName(charsetName);
     final byte[] original = bytes(text("plp", LATIN_LOCATION), encoding, false);

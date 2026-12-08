@@ -28,6 +28,8 @@ public class M3uTextEncodingTests {
 
   private static final String latin1Path = "C:\\Music\\Björk\\Jóga.mp3";
   private static final String cyrillicPath = "C:\\Music\\Кино\\Группа крови.mp3";
+  private static final Charset windows1252 = Charset.forName("windows-1252");
+  private static final String windows1252Path = "C:\\Music\\\u201CEuro\u201D \u2013 \u20AC.mp3";
   private static final byte[] utf8Bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
   @Test
@@ -41,26 +43,37 @@ public class M3uTextEncodingTests {
   }
 
   @Test
-  @DisplayName("Read .m3u encoded as ISO-8859-1")
+  @DisplayName("Read .m3u encoded as ISO-8859-1 as windows-1252")
   public void readIso88591() throws IOException {
     final M3U m3u = read(new M3UProvider(), bytes(StandardCharsets.ISO_8859_1, latin1Path));
 
     assertEquals(Arrays.asList(latin1Path), locations(m3u), "Locations");
-    assertEquals(StandardCharsets.ISO_8859_1, m3u.getTextEncoding(), "Text encoding");
+    assertEquals(windows1252, m3u.getTextEncoding(), "Text encoding");
   }
 
   @Test
-  @DisplayName("Read .m3u with ASCII characters only as ISO-8859-1")
+  @DisplayName("Read .m3u encoded as windows-1252, with the characters of the bytes 0x80 to 0x9F, and write it as it was read")
+  public void readWindows1252() throws IOException {
+    final byte[] content = bytes(windows1252, windows1252Path);
+    final M3U m3u = read(new M3UProvider(), content);
+
+    assertEquals(Arrays.asList(windows1252Path), locations(m3u), "Locations");
+    assertEquals(windows1252, m3u.getTextEncoding(), "Text encoding");
+    assertArrayEquals(content, write(m3u), "Content written");
+  }
+
+  @Test
+  @DisplayName("Read .m3u with ASCII characters only as windows-1252")
   public void readAscii() throws IOException {
     final M3U m3u = read(new M3UProvider(), bytes(StandardCharsets.US_ASCII, "C:\\Music\\song.mp3"));
 
-    assertEquals(StandardCharsets.ISO_8859_1, m3u.getTextEncoding(), "Text encoding");
+    assertEquals(windows1252, m3u.getTextEncoding(), "Text encoding");
   }
 
   @ParameterizedTest(name = "{0}")
   @DisplayName("A playlist is written in the text encoding it has been read with")
   @CsvSource({
-    "m3u/playlist-iso-8859-1.m3u, ISO-8859-1, false",
+    "m3u/playlist-iso-8859-1.m3u, windows-1252, false",
     "m3u/playlist-utf8-bom.m3u, UTF-8, true",
     "m3u/playlist-utf16le-bom.m3u, UTF-16LE, true",
     "m3u/playlist-utf16be-bom.m3u, UTF-16BE, true",
@@ -105,17 +118,50 @@ public class M3uTextEncodingTests {
   }
 
   @Test
-  @DisplayName("Read .m3u8 which is not valid UTF-8 as ISO-8859-1, and write it as it was read")
+  @DisplayName("Read .m3u8 which is not valid UTF-8 as windows-1252, and write it as it was read")
   public void readM3u8WhichIsNotUtf8() throws IOException {
-    final byte[] content = bytes(StandardCharsets.ISO_8859_1, latin1Path);
+    final byte[] content = bytes(windows1252, latin1Path, windows1252Path);
     final M3U8 m3u8;
     try (InputStream in = new ByteArrayInputStream(content)) {
       m3u8 = (M3U8) new M3U8Provider().readFrom(in);
     }
 
-    assertEquals(Arrays.asList(latin1Path), locations(m3u8), "Locations");
-    assertEquals(StandardCharsets.ISO_8859_1, m3u8.getTextEncoding(), "Text encoding");
+    assertEquals(Arrays.asList(latin1Path, windows1252Path), locations(m3u8), "Locations");
+    assertEquals(windows1252, m3u8.getTextEncoding(), "Text encoding");
     assertArrayEquals(content, write(m3u8), "Content written");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("Every byte of a playlist which is not Unicode is written back as it was read, also the five bytes without character in windows-1252")
+  @CsvSource({"m3u", "m3u8"})
+  public void keepEveryWindows1252Byte(final String providerId) throws IOException {
+    final byte[] content = withEveryHighByte();
+    final AbstractM3UProvider provider = "m3u".equals(providerId) ? new M3UProvider() : new M3U8Provider();
+    final AbstractM3U m3u;
+    try (InputStream in = new ByteArrayInputStream(content)) {
+      m3u = (AbstractM3U) provider.readFrom(in);
+    }
+
+    assertEquals("windows-1252", m3u.getTextEncoding().name(), "Text encoding");
+    final String location = m3u.getResources().get(0).getLocation();
+    assertEquals('\u0081', location.charAt(location.indexOf('\u20AC') + 1), "Byte 0x81");
+    assertFalse(location.contains("\uFFFD"), "Replacement character");
+    assertArrayEquals(content, write(m3u), "Content written");
+  }
+
+  /**
+   * @return a playlist of one location, with every byte from 0x80 to 0xFF, which is not valid UTF-8.
+   */
+  static byte[] withEveryHighByte() {
+    final byte[] prefix = "C:\\Music\\".getBytes(StandardCharsets.US_ASCII);
+    final byte[] suffix = (".mp3" + System.lineSeparator()).getBytes(StandardCharsets.US_ASCII);
+    final byte[] content = new byte[prefix.length + 128 + suffix.length];
+    System.arraycopy(prefix, 0, content, 0, prefix.length);
+    for (int b = 0x80; b <= 0xFF; b++) {
+      content[prefix.length + b - 0x80] = (byte) b;
+    }
+    System.arraycopy(suffix, 0, content, prefix.length + 128, suffix.length);
+    return content;
   }
 
   @Test
@@ -130,11 +176,11 @@ public class M3uTextEncodingTests {
   }
 
   @Test
-  @DisplayName("Write a new .m3u as ISO-8859-1")
-  public void writeNewPlaylistAsIso88591() throws IOException {
-    final M3U m3u = (M3U) new M3UProvider().toSpecificPlaylist(playlist(latin1Path));
+  @DisplayName("Write a new .m3u as windows-1252")
+  public void writeNewPlaylistAsWindows1252() throws IOException {
+    final M3U m3u = (M3U) new M3UProvider().toSpecificPlaylist(playlist(latin1Path, windows1252Path));
 
-    assertArrayEquals(bytes(StandardCharsets.ISO_8859_1, latin1Path), write(m3u), "Content written");
+    assertArrayEquals(bytes(windows1252, latin1Path, windows1252Path), write(m3u), "Content written");
   }
 
   @Test
@@ -146,7 +192,7 @@ public class M3uTextEncodingTests {
     final UnmappableTextException exception = assertThrows(UnmappableTextException.class, () -> m3u.writeTo(out));
 
     assertEquals(cyrillicPath, exception.getText(), "Text which cannot be encoded");
-    assertEquals(StandardCharsets.ISO_8859_1, exception.getTextEncoding(), "Text encoding");
+    assertEquals(windows1252, exception.getTextEncoding(), "Text encoding");
     assertEquals(0, out.size(), "Number of bytes written");
   }
 

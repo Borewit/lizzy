@@ -5,15 +5,18 @@ import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.playlist.Playlist;
 import io.github.borewit.lizzy.playlist.SpecificPlaylist;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.internal.PlaylistTextReader;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 
 public class M3UProvider extends AbstractM3UProvider {
 
-  public static final Charset M3uTextEncoding = StandardCharsets.ISO_8859_1;
+  /**
+   * The text encoding of an M3U playlist without byte order mark which is not valid UTF-8, and of a new M3U playlist: windows-1252.
+   */
+  public static final Charset M3uTextEncoding = PlaylistTextReader.WINDOWS_1252;
 
   /**
    * A list of compatible content types.

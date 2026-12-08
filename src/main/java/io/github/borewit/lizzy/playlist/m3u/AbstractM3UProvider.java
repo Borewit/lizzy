@@ -27,6 +27,7 @@ package io.github.borewit.lizzy.playlist.m3u;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.internal.PlaylistTextReader;
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 
@@ -69,14 +70,14 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
   /**
    * The text encoding of a playlist which has no byte order mark, and is not valid UTF-8.
    */
-  private static final Charset NOT_UTF8_ENCODING = StandardCharsets.ISO_8859_1;
+  private static final Charset NOT_UTF8_ENCODING = PlaylistTextReader.WINDOWS_1252;
 
   /**
    * Reads a playlist.
    * The text encoding is taken from the byte order mark, if there is one.
    * Otherwise the playlist is read as UTF-8 if it holds non-ASCII characters and is valid UTF-8,
    * and with the default text encoding if not.
-   * A playlist which is not valid UTF-8 is not read as UTF-8: if that is the default text encoding, it is read as ISO-8859-1.
+   * A playlist which is not valid UTF-8 is not read as UTF-8: if that is the default text encoding, it is read as windows-1252.
    * The playlist is an Extension M3U if it holds the <code>#EXTM3U</code> header, or an <code>#EXTINF</code> directive.
    *
    * @param m3uPlaylist     the playlist to fill.
@@ -264,7 +265,7 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
 
   /**
    * Tests if the given content is valid UTF-8.
-   * Text in a single byte encoding, like ISO-8859-1, with non-ASCII characters is almost never valid UTF-8.
+   * Text in a single byte encoding, like windows-1252, with non-ASCII characters is almost never valid UTF-8.
    *
    * @param content the content to test.
    * @return <code>true</code> if the content can be read as UTF-8.
