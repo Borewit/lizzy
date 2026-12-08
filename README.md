@@ -61,7 +61,7 @@ A PLS, MPCPL or PLP playlist is written in the text encoding of the table instea
 if the text encoding it has been read in cannot represent its text, or if the text would not be read back the same without byte order mark.
 Writing an M3U playlist with a character its text encoding cannot represent fails with an `UnmappableTextException`,
 unless `setUtf8Fallback(true)` has been called, which writes it as UTF-8 with byte order mark.
-Text which no text encoding can represent, like an unpaired surrogate, always fails with an `UnmappableTextException`.
+Text which UTF-8 cannot represent either, like an unpaired surrogate, fails with an `UnmappableTextException` with the UTF-8 fallback too.
 
 ## License
 
