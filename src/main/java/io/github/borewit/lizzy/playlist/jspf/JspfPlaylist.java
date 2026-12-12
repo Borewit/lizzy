@@ -11,6 +11,8 @@ import io.github.borewit.lizzy.playlist.jspf.json.JsonJspfTrack;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Objects;
+import java.util.Optional;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class JspfPlaylist implements SpecificPlaylist {
@@ -39,9 +41,14 @@ public class JspfPlaylist implements SpecificPlaylist {
 
     if (this.jsonPlaylist.getTracks() != null) {
       for (JsonJspfTrack track : this.jsonPlaylist.getTracks()) {
-        if (track.getLocation() != null) {
+        if (track == null || track.getLocation() == null) {
+          continue;
+        }
+        // The locations of a track are alternatives, of which a player uses one
+        final Optional<String> location = track.getLocation().stream().filter(Objects::nonNull).findFirst();
+        if (location.isPresent()) {
           final Media media = new Media(); // NOPMD Avoid instantiating new objects inside loops
-          final Content content = new Content(track.getLocation()); // NOPMD Avoid instantiating new objects inside loops
+          final Content content = new Content(location.get()); // NOPMD Avoid instantiating new objects inside loops
           media.setSource(content);
 
           if (track.getDuration() != null) {

@@ -1,0 +1,21 @@
+{
+  "playlist": {
+    "title": "JSPF example",
+    "creator": "Name of playlist author",
+    "date": "2005-01-08T17:10:47-05:00",
+    "meta": [{"http://example.org/key": "value"}],
+    "track": [
+      {
+        "location": ["http://example.com/1.ogg", "http://mirror.example.com/1.ogg"],
+        "identifier": ["http://example.com/1/"],
+        "title": "Track title",
+        "album": "Album name",
+        "trackNum": 1,
+        "duration": 2500
+      },
+      {
+        "location": ["http://example.com/2.mp3"]
+      }
+    ]
+  }
+}

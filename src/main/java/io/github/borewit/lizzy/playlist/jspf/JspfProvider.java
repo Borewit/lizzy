@@ -24,12 +24,15 @@
  */
 package io.github.borewit.lizzy.playlist.jspf;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.*;
 import io.github.borewit.lizzy.playlist.internal.PlaylistFlattener;
+import io.github.borewit.lizzy.playlist.jspf.json.JsonJspf;
 import io.github.borewit.lizzy.playlist.jspf.json.JsonJspfPlaylist;
 import io.github.borewit.lizzy.playlist.jspf.json.JsonJspfTrack;
 
@@ -42,6 +45,10 @@ import java.util.List;
  * JSON XSPF Playlist implementation
  */
 public class JspfProvider implements SpecificPlaylistProvider {
+  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+    // To keep the numbers which are only passed on as they are
+    .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
   /**
    * A list of compatible content types.
    */
@@ -68,13 +75,17 @@ public class JspfProvider implements SpecificPlaylistProvider {
 
   @Override
   public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
-    ObjectMapper objectMapper = new ObjectMapper();
-    JsonJspfPlaylist jsonJspfPlaylist = objectMapper.readValue(inputStream, JsonJspfPlaylist.class);
-    if (jsonJspfPlaylist == null) {
+    final JsonNode document = OBJECT_MAPPER.readTree(inputStream);
+    if (document == null || document.isNull() || document.isMissingNode()) {
       // The JSON literal null is not a JSPF playlist
       return null;
     }
-    return new JspfPlaylist(this, jsonJspfPlaylist);
+    // Lizzy up to 4.2.0 wrote the playlist itself as the document
+    final JsonNode playlist = document.has("playlist") ? document.get("playlist") : document;
+    if (!playlist.isObject() || (playlist == document && !playlist.has("track") && !playlist.has("tracks"))) {
+      throw new IOException("Not a JSPF playlist");
+    }
+    return new JspfPlaylist(this, OBJECT_MAPPER.treeToValue(playlist, JsonJspfPlaylist.class));
   }
 
   @Override
@@ -85,8 +96,7 @@ public class JspfProvider implements SpecificPlaylistProvider {
   }
 
   public void writeTo(OutputStream out, JsonJspfPlaylist playlist) throws IOException {
-    ObjectMapper objectMapper = new ObjectMapper();
-    objectMapper.writeValue(out, playlist);
+    OBJECT_MAPPER.writeValue(out, new JsonJspf(playlist));
   }
 
   /**
@@ -97,7 +107,7 @@ public class JspfProvider implements SpecificPlaylistProvider {
    */
   private void addToPlaylist(List<JsonJspfTrack> playlistTracks, final Content content) {
     final JsonJspfTrack track = new JsonJspfTrack();
-    track.setLocation(content.toString());
+    track.setLocation(List.of(content.toString()));
 
     if (content.getDuration() > 0L) {
       track.setDuration(content.getDuration());
