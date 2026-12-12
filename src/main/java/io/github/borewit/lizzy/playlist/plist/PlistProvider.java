@@ -34,6 +34,7 @@ import io.github.borewit.lizzy.xml.Version;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -73,11 +74,28 @@ public class PlistProvider implements SpecificPlaylistProvider {
   public SpecificPlaylist readFrom(final InputStream inputStream) throws IOException {
     NSDictionary plist;
     try {
-      plist = (NSDictionary) PropertyListParser.parse(inputStream);
+      plist = (NSDictionary) PropertyListParser.parse(toUtf8WithoutXmlDeclaration(inputStream.readAllBytes()));
     } catch (Exception e) {
       throw new IOException(e);
     }
     return new PlistPlaylist(this, plist);
+  }
+
+  /**
+   * The property list parser does not read a byte order mark of UTF-16 if there is no XML declaration:
+   * such a property list is converted to UTF-8, which is the default of XML.
+   */
+  private static byte[] toUtf8WithoutXmlDeclaration(final byte[] content) {
+    if (content.length < 2) {
+      return content;
+    }
+    final int byteOrderMark = (content[0] & 0xFF) << 8 | (content[1] & 0xFF);
+    if (byteOrderMark != 0xFEFF && byteOrderMark != 0xFFFE) {
+      return content;
+    }
+    // The decoder reads the byte order mark, and leaves it out
+    final String text = new String(content, StandardCharsets.UTF_16);
+    return text.startsWith("<") && !text.startsWith("<?xml") ? text.getBytes(StandardCharsets.UTF_8) : content;
   }
 
   @Override

@@ -7,6 +7,8 @@ import io.github.borewit.lizzy.playlist.SpecificPlaylist;
 import io.github.borewit.lizzy.util.TestUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -102,6 +104,24 @@ public class PlistPlaylistTests {
     final Content content = firstContent(plistProvider.readFrom(new ByteArrayInputStream(out.toByteArray())).toPlaylist());
     assertEquals(size, content.getLength(), "Length");
     assertEquals(duration, content.getDuration(), "Duration");
+  }
+
+  @ParameterizedTest(name = "{0}, XML declaration: {1}")
+  @DisplayName("A UTF-16 property list with a byte order mark is read, with or without XML declaration")
+  @CsvSource({"UTF-16LE, false", "UTF-16BE, false", "UTF-16LE, true", "UTF-16BE, true"})
+  public void readUtf16(final String encoding, final boolean declaration) throws IOException {
+    final String location = "file:///music/caf\u00e9 \u65e5\u672c.mp3";
+    final String plist = "\uFEFF" + (declaration ? "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" : "")
+      + "<plist version=\"1.0\"><dict>"
+      + "<key>Tracks</key><dict><key>1</key><dict><key>Track ID</key><integer>1</integer>"
+      + "<key>Location</key><string>" + location + "</string></dict></dict>"
+      + "<key>Playlists</key><array><dict><key>Playlist Items</key><array>"
+      + "<dict><key>Track ID</key><integer>1</integer></dict></array></dict></array>"
+      + "</dict></plist>";
+
+    final Playlist playlist = new PlistProvider().readFrom(new ByteArrayInputStream(plist.getBytes(encoding))).toPlaylist();
+
+    assertEquals(location, firstContent(playlist).toString());
   }
 
   private static Content firstContent(final Playlist playlist) {
