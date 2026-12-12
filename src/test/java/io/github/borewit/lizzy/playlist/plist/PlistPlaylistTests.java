@@ -139,6 +139,23 @@ public class PlistPlaylistTests {
     assertTrue(exception.getCause() instanceof CharacterCodingException, exception.toString());
   }
 
+  @Test
+  @DisplayName("UTF-32LE, of which the byte order mark starts as the one of UTF-16LE, is left to the parser")
+  public void readUtf32() throws IOException {
+    final String location = "file:///music/" + new String(Character.toChars(0x2D800)) + ".mp3"; // Not valid as UTF-16
+    final String plist = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-32LE\"?>"
+      + "<plist version=\"1.0\"><dict>"
+      + "<key>Tracks</key><dict><key>1</key><dict><key>Track ID</key><integer>1</integer>"
+      + "<key>Location</key><string>" + location + "</string></dict></dict>"
+      + "<key>Playlists</key><array><dict><key>Playlist Items</key><array>"
+      + "<dict><key>Track ID</key><integer>1</integer></dict></array></dict></array>"
+      + "</dict></plist>";
+
+    final Playlist playlist = new PlistProvider().readFrom(new ByteArrayInputStream(plist.getBytes("UTF-32LE"))).toPlaylist();
+
+    assertEquals(location, firstContent(playlist).toString());
+  }
+
   private static Content firstContent(final Playlist playlist) {
     return ((Media) playlist.getRootSequence().getComponents().get(0)).getSource();
   }

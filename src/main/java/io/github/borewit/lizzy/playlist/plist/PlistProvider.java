@@ -95,6 +95,9 @@ public class PlistProvider implements SpecificPlaylistProvider {
     if (byteOrderMark != 0xFEFF && byteOrderMark != 0xFFFE) {
       return content;
     }
+    if (byteOrderMark == 0xFFFE && content.length >= 4 && content[2] == 0 && content[3] == 0) {
+      return content; // The byte order mark of UTF-32LE
+    }
     // The decoder reads the byte order mark, and leaves it out
     final String text = StandardCharsets.UTF_16.newDecoder() // Reports malformed text
       .decode(ByteBuffer.wrap(content)).toString();
