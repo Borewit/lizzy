@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -53,9 +54,13 @@ public class ContentTests {
     "http://example.com/a%20b.mp3",
     "file:///C:/music/a.mp3",
     "mms://example.com/stream",
-    "c:relative.mp3"})
+    "HTTP://example.com/a.mp3",
+    "file:/music/a.mp3",
+    "file:////server/share/a.mp3",
+    "spotify:track:abc",
+    "urn:isbn:0"})
   public void uri(final String location) throws Exception {
-    assertEquals(URI.create(location).normalize(), new Content(location).getURI());
+    assertEquals(URI.create(location), new Content(location).getURI());
   }
 
   @Test
@@ -179,5 +184,59 @@ public class ContentTests {
     content.connect();
     assertTrue(content.isValid());
     assertEquals(3L, content.getLength());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A network path gives a file URI with the server, on any machine")
+  @CsvSource({
+    "\\\\server\\share\\a b.mp3, file:////server/share/a%20b.mp3",
+    "//server/share/a.mp3, file:////server/share/a.mp3",
+    "\\\\server\\share\\..\\..\\music\\.\\a.mp3, file:////server/share/music/a.mp3",
+    "\\\\server\\share, file:////server/share/",
+    "\\\\192.168.1.2\\share\\a.mp3, file:////192.168.1.2/share/a.mp3",
+    "\\\\?\\UNC\\server\\share\\a.mp3, file:////server/share/a.mp3",
+    "\\\\?\\unc\\Server\\share\\a.mp3, file:////Server/share/a.mp3",
+    "\\\\?\\C:\\music\\a.mp3, file:/C:/music/a.mp3"})
+  public void networkPath(final String location, final String expected) throws Exception {
+    assertEquals(expected, new Content(location).getURI().toString(), "URI");
+    assertEquals(location, new Content(location).toString(), "Location");
+    assertEquals("file", new Content(location).getURL().getProtocol(), "URL");
+    assertEquals(expected, new Content(URI.create(expected)).getURI().toString(), "URI set");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A drive letter, or a name with a colon, is not a URI scheme")
+  @ValueSource(strings = {"C:track.mp3", "c:track.mp3", "AC:DC/track.mp3", "AC:DC/Back in Black.mp3", ":a.mp3", "FILE:track.mp3"})
+  public void pathWithColon(final String location) throws Exception {
+    final URI expected = new File(location).toURI().normalize();
+    final Content uriFirst = new Content(location);
+    assertEquals(expected, uriFirst.getURI());
+    assertEquals(expected.toURL().toString(), uriFirst.getURL().toString());
+    final Content urlFirst = new Content(location);
+    assertEquals(expected.toURL().toString(), urlFirst.getURL().toString());
+    assertEquals(expected, urlFirst.getURI());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A location with a scheme is a URL")
+  @CsvSource({"file:track.mp3, file", "HTTP://example.com/a.mp3, http"})
+  public void urlWithScheme(final String location, final String protocol) throws Exception {
+    assertEquals(protocol, new Content(location).getURL().getProtocol());
+    assertEquals(new URI(location), new Content(location).getURI());
+  }
+
+  @Test
+  @DisplayName("A given URI is not taken for a path, also if it replaces a path with the same text")
+  public void givenUri() throws Exception {
+    final URI uri = URI.create("FILE:track.mp3");
+    final Content content = new Content(uri);
+    assertEquals("file:track.mp3", content.getURL().toString());
+    assertEquals(uri, content.getURI());
+
+    final Content replaced = new Content(uri.toString());
+    assertNotEquals("file:track.mp3", replaced.getURL().toString());
+    replaced.setURI(uri);
+    assertEquals("file:track.mp3", replaced.getURL().toString());
+    assertEquals(uri, replaced.getURI());
   }
 }

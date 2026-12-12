@@ -29,6 +29,9 @@ import java.io.IOException;
 import java.net.*;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The definition of a content and its metadata.
@@ -37,6 +40,15 @@ import java.util.Deque;
  * @version $Revision: 92 $
  */
 public class Content {
+  private static final String LONG_PATH_PREFIX = "\\\\?\\";
+
+  private static final String LONG_NETWORK_PATH_PREFIX = LONG_PATH_PREFIX + "UNC\\";
+
+  /**
+   * A path with a server, a share, and the path from there.
+   */
+  private static final Pattern NETWORK_PATH = Pattern.compile("[\\\\/]{2}([^\\\\/?.][^\\\\/]*)[\\\\/]+([^\\\\/]+)(.*)", Pattern.DOTALL);
+
   /**
    * The time to wait for a connection, and for data, in milliseconds.
    */
@@ -46,6 +58,11 @@ public class Content {
    * The content URL, as a string.
    */
   private String _urlString;
+
+  /**
+   * Specifies if the location is a path which looks like a URI.
+   */
+  private boolean _pathWithColon = false;
 
   /**
    * The content URI.
@@ -147,20 +164,23 @@ public class Content {
 
   public void setURI(URI uri) {
     synchronized (this) {
-      setLocation(uri.toString()); // Throws NullPointerException if uri is null.
-      _uri = uri.normalize();
+      setLocation(uri.toString(), false); // Throws NullPointerException if uri is null.
+      _uri = normalize(uri);
     }
   }
 
   /**
    * Sets the location, and forgets what has been derived from the previous one,
    * including the metadata if that has been read from the previous location.
+   *
+   * @param pathWithColon if the location is a path which looks like a URI, never for a given URI or URL.
    */
-  private void setLocation(final String location) {
-    if (location.equals(_urlString)) {
+  private void setLocation(final String location, final boolean pathWithColon) {
+    if (location.equals(_urlString) && pathWithColon == _pathWithColon) {
       return;
     }
     _urlString = location;
+    _pathWithColon = pathWithColon;
     _locationCount++;
     _uri = null;
     _url = null;
@@ -198,10 +218,8 @@ public class Content {
         URI uri = null;
 
         if (_url == null) {
-          if (isWindowsPath(_urlString)) {
-            // The drive letter is not a URI scheme
-            uri = windowsPathToUri(_urlString);
-          } else {
+          uri = windowsPathToUri(_urlString);
+          if (uri == null && !_pathWithColon) {
             try {
               uri = new URI(_urlString); // May throw URISyntaxException.
             } catch (URISyntaxException e) {
@@ -216,7 +234,7 @@ public class Content {
           uri = _url.toURI(); // May throw URISyntaxException.
         }
 
-        _uri = uri.normalize();
+        _uri = normalize(uri);
       }
 
       return _uri;
@@ -231,7 +249,7 @@ public class Content {
    */
   public void setURL(final URL url) {
     synchronized (this) {
-      setLocation(url.toString()); // Throws NullPointerException if url is null.
+      setLocation(url.toString(), false); // Throws NullPointerException if url is null.
       _url = url;
     }
   }
@@ -249,10 +267,16 @@ public class Content {
   public URL getURL() throws MalformedURLException {
     synchronized (this) {
       if (_url == null) {
-        try {
-          _url = new URL(_urlString); // May throw MalformedURLException.
-        } catch (MalformedURLException e) {
-          _uri = (isWindowsPath(_urlString) ? windowsPathToUri(_urlString) : new File(_urlString).toURI()).normalize(); // May throw SecurityException.
+        if (!_pathWithColon) {
+          try {
+            _url = new URL(_urlString); // May throw MalformedURLException.
+          } catch (MalformedURLException e) {
+            _url = null; // A path
+          }
+        }
+        if (_url == null) {
+          final URI windowsUri = windowsPathToUri(_urlString);
+          _uri = windowsUri == null ? new File(_urlString).toURI().normalize() : windowsUri; // May throw SecurityException.
           _url = _uri.toURL(); // May throw IllegalArgumentException, MalformedURLException.
         }
       }
@@ -269,7 +293,7 @@ public class Content {
    */
   public void setURL(final String url) {
     synchronized (this) {
-      setLocation(url.trim()); // Throws NullPointerException if url is null.
+      setLocation(url.trim(), isPathWithColon(url.trim())); // Throws NullPointerException if url is null.
     }
   }
 
@@ -561,23 +585,76 @@ public class Content {
   }
 
   /**
-   * Gives the <code>file:</code> URI of a Windows path with a drive letter, which does not depend on the machine.
+   * Tests if a location is a path of which the part before the first colon is not a URI scheme.
+   * A scheme has at least two letters: <code>C:a.mp3</code> is a path relative to the current folder of a drive.
+   * A scheme which is not followed by a slash, like the one of <code>urn:isbn:0</code>, is only taken for one in lower case:
+   * <code>AC:DC/a.mp3</code> is a path.
    */
-  private static URI windowsPathToUri(final String path) {
-    // Resolved here: normalizing the URI would take the drive for a folder, and leave it out for C:/../a.mp3
+  private static boolean isPathWithColon(final String location) {
+    final int colon = location.indexOf(':');
+    if (colon < 0) {
+      return false;
+    }
+    if (colon < 2) {
+      return true;
+    }
+    final String scheme = location.substring(0, colon);
+    return !location.startsWith("/", colon + 1) && !scheme.equals(scheme.toLowerCase(Locale.ROOT));
+  }
+
+  /**
+   * Normalizes a URI, but for the one of a network path: that would leave out the server.
+   */
+  private static URI normalize(final URI uri) {
+    final boolean networkPath = "file".equalsIgnoreCase(uri.getScheme()) && uri.getRawAuthority() == null
+      && uri.getRawPath() != null && uri.getRawPath().startsWith("//");
+    return networkPath ? uri : uri.normalize();
+  }
+
+  /**
+   * Gives the <code>file:</code> URI of an absolute Windows path, which does not depend on the machine.
+   * These are paths with a drive letter, network paths like <code>\\\\server\\share\\a.mp3</code> or <code>//server/share/a.mp3</code>,
+   * and both with the prefix for long paths, <code>\\\\?\\</code>.
+   *
+   * @return the URI, <code>null</code> if the location is not an absolute Windows path.
+   */
+  private static URI windowsPathToUri(final String location) {
+    String path = location;
+    if (path.regionMatches(true, 0, LONG_NETWORK_PATH_PREFIX, 0, LONG_NETWORK_PATH_PREFIX.length())) {
+      path = "\\\\" + path.substring(LONG_NETWORK_PATH_PREFIX.length());
+    } else if (path.startsWith(LONG_PATH_PREFIX)) {
+      path = path.substring(LONG_PATH_PREFIX.length());
+    }
+
+    if (isWindowsPath(path)) {
+      return toFileUri("/" + path.substring(0, 2), path.substring(2));
+    }
+    final Matcher network = NETWORK_PATH.matcher(path);
+    if (network.matches()) {
+      return toFileUri("//" + network.group(1) + "/" + network.group(2), network.group(3));
+    }
+    return null;
+  }
+
+  /**
+   * @param root the drive, or the server and share, which is never left by <code>..</code>.
+   * @param path the path from that root, may be empty.
+   */
+  private static URI toFileUri(final String root, final String path) {
+    // Resolved here: normalizing the URI would take the root for a folder, and leave it out for C:/../a.mp3
     final Deque<String> segments = new ArrayDeque<>();
     // A path which ends with a separator, or with a segment which is not a name, is a folder
     boolean folder = true;
-    for (final String segment : path.substring(2).split("[\\\\/]", -1)) {
+    for (final String segment : path.split("[\\\\/]", -1)) {
       folder = segment.isEmpty() || ".".equals(segment) || "..".equals(segment);
       if ("..".equals(segment)) {
-        // The parent of the root of a drive is that root
+        // The parent of the root is that root
         segments.pollLast();
       } else if (!folder) {
         segments.addLast(segment);
       }
     }
-    final StringBuilder uriPath = new StringBuilder("/").append(path, 0, 2);
+    final StringBuilder uriPath = new StringBuilder(root);
     for (final String segment : segments) {
       uriPath.append('/').append(segment);
     }
@@ -585,10 +662,11 @@ public class Content {
       uriPath.append('/');
     }
     try {
-      // Characters which are not allowed in a URI are quoted
-      return new URI("file", null, uriPath.toString(), null);
+      // Characters which are not allowed in a URI are quoted.
+      // With an empty authority, as a path which starts with // would be taken for one
+      return root.startsWith("//") ? new URI("file", "", uriPath.toString(), null, null) : new URI("file", null, uriPath.toString(), null);
     } catch (URISyntaxException e) {
-      return new File(path).toURI();
+      return null;
     }
   }
 
