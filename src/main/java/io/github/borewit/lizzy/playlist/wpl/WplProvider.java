@@ -27,6 +27,17 @@ package io.github.borewit.lizzy.playlist.wpl;
 import io.github.borewit.lizzy.content.type.ContentType;
 import io.github.borewit.lizzy.player.PlayerSupport;
 import io.github.borewit.lizzy.playlist.smil20.SmilProvider;
+import io.github.borewit.lizzy.playlist.xml.smil20.SmilMedia;
+import io.github.borewit.lizzy.playlist.xml.smil20.SmilReference;
+import jakarta.xml.bind.JAXBException;
+import jakarta.xml.bind.Marshaller;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 /**
  * WPL (Windows Media Player Playlist) is a proprietary XML file format used in Microsoft Windows Media Player versions 9-11.
@@ -35,6 +46,8 @@ import io.github.borewit.lizzy.playlist.smil20.SmilProvider;
  * @version $Revision: 91 $
  */
 public class WplProvider extends SmilProvider {
+  private static final String PROCESSING_INSTRUCTION = "<?wpl version=\"1.0\"?>";
+
   /**
    * A list of compatible content types.
    */
@@ -60,4 +73,32 @@ public class WplProvider extends SmilProvider {
     return FILETYPES.clone();
   }
 
+  @Override
+  protected SmilReference createReference() {
+    return new SmilMedia();
+  }
+
+  /**
+   * Writes a playlist as Windows Media Player does:
+   * it starts with the processing instruction <code>wpl</code>, has no namespace, and is in UTF-8.
+   * Another text encoding, if it has been set, is declared by an XML declaration.
+   */
+  @Override
+  public void writeTo(final Object xmlPlaylist, final OutputStream out) throws IOException {
+    final Charset encoding = this.textEncoding;
+    final ByteArrayOutputStream xml = new ByteArrayOutputStream();
+    try {
+      final Marshaller marshaller = makeMarshaller(encoding.name());
+      marshaller.setProperty(Marshaller.JAXB_FRAGMENT, true); // Without XML declaration
+      // Not to a writer: a character which is not in the text encoding has to be escaped
+      marshaller.marshal(xmlPlaylist, xml);
+    } catch (JAXBException exception) {
+      throw new IOException(exception);
+    }
+    final String declaration = StandardCharsets.UTF_8.equals(encoding) ? "" : "<?xml version=\"1.0\" encoding=\"" + encoding.name() + "\"?>\n";
+    // The namespace is declared once, by the root element
+    final String smil = new String(xml.toByteArray(), encoding).replaceFirst(" xmlns=\"" + Pattern.quote(smilNamespace) + "\"", "");
+    out.write((declaration + PROCESSING_INSTRUCTION + "\n" + smil).getBytes(encoding));
+    out.flush();
+  }
 }

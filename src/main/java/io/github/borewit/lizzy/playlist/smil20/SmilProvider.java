@@ -99,7 +99,11 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
     final SmilSequence smilSequence = new SmilSequence();
     body.getSeqOrParOrExl().add(smilSequence);
 
-    addToPlaylist(smilSequence, playlist.getRootSequence());
+    final Sequence rootSequence = playlist.getRootSequence();
+    if (isPlayed(rootSequence)) {
+      setRepeatCount(smilSequence, rootSequence);
+      rootSequence.getComponents().forEach(component -> addToPlaylist(smilSequence, component));
+    }
 
     return new SmilAdapter(this, smil);
   }
@@ -113,8 +117,7 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
    * @throws NullPointerException if <code>component</code> is <code>null</code>.
    */
   private void addToPlaylist(final SmilTimeContainer timingElement, final AbstractPlaylistComponent component) {
-    if (component.getRepeatCount() == 0 || Float.isNaN(component.getRepeatCount())) {
-      // Not played: SMIL has no repeat count to tell so
+    if (!isPlayed(component)) {
       return;
     }
     if (component instanceof AbstractTimeContainer) {
@@ -127,14 +130,14 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
       } else {
         throw new RuntimeException("Unexpected AbstractTimeContainer instance");
       }
-      smilTimeContainer.setRepeatCount(timeContainer.getRepeatCount());
+      setRepeatCount(smilTimeContainer, timeContainer);
       timingElement.getSeqOrParOrExl().add(smilTimeContainer);
 
       // Recursion
       timeContainer.getComponents().forEach(c -> addToPlaylist(smilTimeContainer, c));
     } else if (component instanceof Media) {
       final Media media = (Media) component;
-      final SmilReference ref = new SmilReference();
+      final SmilReference ref = createReference();
 
       if (media.getSource() != null) {
         ref.setSrc(media.getSource().toString());
@@ -142,10 +145,35 @@ public class SmilProvider extends JaxbPlaylistProvider<Smil> {
       }
 
       ref.setDur(media.getDuration());
-      ref.setRepeatCount(media.getRepeatCount());
+      if (media.getRepeatCount() != 1) {
+        ref.setRepeatCount(media.getRepeatCount());
+      }
       timingElement.getSeqOrParOrExl().add(ref);
     } else {
       throw new RuntimeException("Unexpected component instance type");
+    }
+  }
+
+  /**
+   * Creates the element of a media.
+   */
+  protected SmilReference createReference() {
+    return new SmilReference();
+  }
+
+  /**
+   * Tests if a component is played at all: SMIL has no repeat count to tell that it is not.
+   */
+  private static boolean isPlayed(final AbstractPlaylistComponent component) {
+    return component.getRepeatCount() != 0 && !Float.isNaN(component.getRepeatCount());
+  }
+
+  /**
+   * Sets the repeat count, but for a container which is played once, which is the default.
+   */
+  private static void setRepeatCount(final SmilTimeContainer smilTimeContainer, final AbstractTimeContainer timeContainer) {
+    if (timeContainer.getRepeatCount() != 1) {
+      smilTimeContainer.setRepeatCount(timeContainer.getRepeatCount());
     }
   }
 
