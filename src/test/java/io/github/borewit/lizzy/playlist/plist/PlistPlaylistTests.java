@@ -13,11 +13,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("Property list (p-list) Tests")
 public class PlistPlaylistTests {
@@ -122,6 +125,18 @@ public class PlistPlaylistTests {
     final Playlist playlist = new PlistProvider().readFrom(new ByteArrayInputStream(plist.getBytes(encoding))).toPlaylist();
 
     assertEquals(location, firstContent(playlist).toString());
+  }
+
+  @Test
+  @DisplayName("Malformed UTF-16 is refused")
+  public void refuseMalformedUtf16() {
+    final ByteArrayOutputStream plist = new ByteArrayOutputStream();
+    plist.writeBytes("\uFEFF<plist version=\"1.0\"><string>a".getBytes(StandardCharsets.UTF_16BE));
+    plist.writeBytes(new byte[]{(byte) 0xD8, 0}); // Unpaired surrogate
+    plist.writeBytes("b</string></plist>".getBytes(StandardCharsets.UTF_16BE));
+
+    final IOException exception = assertThrows(IOException.class, () -> new PlistProvider().readFrom(new ByteArrayInputStream(plist.toByteArray())));
+    assertTrue(exception.getCause() instanceof CharacterCodingException, exception.toString());
   }
 
   private static Content firstContent(final Playlist playlist) {
