@@ -98,7 +98,8 @@ public class PlistProvider implements SpecificPlaylistProvider {
     // The decoder reads the byte order mark, and leaves it out
     final String text = StandardCharsets.UTF_16.newDecoder() // Reports malformed text
       .decode(ByteBuffer.wrap(content)).toString();
-    return text.startsWith("<") && !text.startsWith("<?xml") ? text.getBytes(StandardCharsets.UTF_8) : content;
+    // An XML declaration can only be at the very start, white space may precede the root element
+    return text.stripLeading().startsWith("<") && !text.matches("(?s)<\\?xml\\s.*") ? text.getBytes(StandardCharsets.UTF_8) : content;
   }
 
   @Override

@@ -114,7 +114,7 @@ public class PlistPlaylistTests {
   @CsvSource({"UTF-16LE, false", "UTF-16BE, false", "UTF-16LE, true", "UTF-16BE, true"})
   public void readUtf16(final String encoding, final boolean declaration) throws IOException {
     final String location = "file:///music/caf\u00e9 \u65e5\u672c.mp3";
-    final String plist = "\uFEFF" + (declaration ? "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" : "")
+    final String plist = "\uFEFF" + (declaration ? "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" : "\n ")
       + "<plist version=\"1.0\"><dict>"
       + "<key>Tracks</key><dict><key>1</key><dict><key>Track ID</key><integer>1</integer>"
       + "<key>Location</key><string>" + location + "</string></dict></dict>"
