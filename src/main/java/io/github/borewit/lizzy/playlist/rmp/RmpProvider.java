@@ -102,10 +102,10 @@ public class RmpProvider extends JaxbPlaylistProvider<RmpPackage> {
 
     rmpPackage.setTITLE("Lizzy v" + Version.CURRENT + " RMP playlist");
     rmpPackage.setACTION("import,replace");
-    rmpPackage.setTARGET(Integer.toString(System.identityHashCode(rmpPackage)));
+    rmpPackage.setTARGET("1");
 
     RmpPackage.TRACKLIST tracklist = new RmpPackage.TRACKLIST();
-    tracklist.setLISTID(Integer.toString(System.identityHashCode(rmpPackage.getTRACKLIST())));
+    tracklist.setLISTID("1");
     rmpPackage.setTRACKLIST(tracklist);
 
     final RmpPackage.PROVIDER provider = new RmpPackage.PROVIDER();
@@ -129,7 +129,7 @@ public class RmpProvider extends JaxbPlaylistProvider<RmpPackage> {
    */
   private void addToPlaylist(final List<RmpPackage.TRACKLIST.TRACK> trackList, final Content content) {
     final RmpPackage.TRACKLIST.TRACK track = new RmpPackage.TRACKLIST.TRACK();
-    track.setTRACKID(Integer.toString(System.identityHashCode(track))); // FIXME Why not content as id?
+    track.setTRACKID(Integer.toString(trackList.size() + 1));
     track.setTITLE(content.toString());
     track.setFILENAME(content.toString());
 

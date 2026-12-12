@@ -43,9 +43,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.TimeZone;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The Atom playlist provider.
@@ -101,18 +104,6 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
     feed.setTitle(toAtomText("Lizzy v" + Version.CURRENT + " Atom playlist"));
     feed.setUpdated(toAtomDate(new Date()));
 
-    final Id id = new Id();
-    final StringBuilder sb = new StringBuilder();
-    sb.append("urn:uuid:");
-    final String tmpId = Integer.toHexString(System.identityHashCode(feed));
-    for (int i = tmpId.length(); i < 8; i++) {
-      sb.append('0');
-    }
-    sb.append(tmpId);
-    sb.append("-d399-11d9-b93C-0003939e0af6");
-    id.setContent(sb.toString());
-    feed.setId(id);
-
     final Generator generator = new Generator();
     generator.setContent("Lizzy");
     generator.setVersion(Version.CURRENT.toString());
@@ -122,7 +113,19 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
 
     PlaylistFlattener.forEachContent(playlist, "Atom", content -> addToPlaylist(feed, content));
 
+    // Identified by its entries, so the same playlist has the same ID
+    feed.setId(toId("feed\n" + feed.getEntry().stream().map(entry -> entry.getId().getContent()).collect(Collectors.joining("\n"))));
+
     return new AtomPlaylist(this, feed);
+  }
+
+  /**
+   * Gives an ID which is always the same for the same name.
+   */
+  private static Id toId(final String name) {
+    final Id id = new Id();
+    id.setContent("urn:uuid:" + UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)));
+    return id;
   }
 
   private static AtomTextConstruct toAtomText(String title) {
@@ -198,17 +201,8 @@ public class AtomProvider extends JaxbPlaylistProvider<FeedType> {
 
     entry.setPublished(atomDate);
 
-    final Id id = new Id();
-    final StringBuilder sb = new StringBuilder();
-    sb.append("urn:uuid:");
-    final String tmpId = Integer.toHexString(System.identityHashCode(entry));
-    for (int i = tmpId.length(); i < 8; i++) {
-      sb.append('0');
-    }
-    sb.append(tmpId);
-    sb.append("-d399-11d9-b93C-0003939e0af6");
-    id.setContent(sb.toString());
-    entry.setId(id);
+    // With its position, as a playlist may have the same location more than once
+    entry.setId(toId("entry\n" + feed.getEntry().size() + "\n" + uri));
 
     feed.getEntry().add(entry);
   }

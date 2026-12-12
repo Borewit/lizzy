@@ -105,7 +105,7 @@ public final class ContentMetadataCenter {
         // If we reached this point, it's OK.
         ret = true;
         break;
-      } catch (Throwable e) {
+      } catch (Exception | LinkageError e) {
         // Ignore it.
         if (logger.isTraceEnabled()) {
           logger.trace("Metadata provider " + service + " cannot handle content <" + content + ">", e);
