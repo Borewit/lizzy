@@ -38,6 +38,11 @@ import java.util.Deque;
  */
 public class Content {
   /**
+   * The time to wait for a connection, and for data, in milliseconds.
+   */
+  private static final int TIMEOUT = 20_000;
+
+  /**
    * The content URL, as a string.
    */
   private String _urlString;
@@ -88,9 +93,27 @@ public class Content {
   private int _height = -1;
 
   /**
-   * Specifies if we already connected to the URL or not.
+   * Specifies if we successfully connected to the URL or not.
    */
-  private transient Boolean _connected = null;
+  private transient boolean _connected = false;
+
+  /**
+   * Specifies which metadata has been read from the location, instead of being set.
+   */
+  private transient boolean _encodingRead = false;
+  private transient boolean _lengthRead = false;
+  private transient boolean _typeRead = false;
+  private transient boolean _lastModifiedRead = false;
+
+  /**
+   * The number of times the location has been changed, to recognise a connection to a previous location.
+   */
+  private transient int _locationCount = 0;
+
+  /**
+   * Held while connecting.
+   */
+  private final transient Object _connectLock = new Object();
 
   /**
    * Builds a new content from the specified URL.
@@ -123,8 +146,41 @@ public class Content {
   }
 
   public void setURI(URI uri) {
-    _uri = uri.normalize(); // Throws NullPointerException if uri is null.
-    _urlString = uri.toString();
+    synchronized (this) {
+      setLocation(uri.toString()); // Throws NullPointerException if uri is null.
+      _uri = uri.normalize();
+    }
+  }
+
+  /**
+   * Sets the location, and forgets what has been derived from the previous one,
+   * including the metadata if that has been read from the previous location.
+   */
+  private void setLocation(final String location) {
+    if (location.equals(_urlString)) {
+      return;
+    }
+    _urlString = location;
+    _locationCount++;
+    _uri = null;
+    _url = null;
+    _connected = false;
+    if (_encodingRead) {
+      _encoding = null;
+      _encodingRead = false;
+    }
+    if (_lengthRead) {
+      _length = -1L;
+      _lengthRead = false;
+    }
+    if (_typeRead) {
+      _type = null;
+      _typeRead = false;
+    }
+    if (_lastModifiedRead) {
+      _lastModified = 0L;
+      _lastModifiedRead = false;
+    }
   }
 
   /**
@@ -162,9 +218,9 @@ public class Content {
 
         _uri = uri.normalize();
       }
-    }
 
-    return _uri;
+      return _uri;
+    }
   }
 
   /**
@@ -174,8 +230,10 @@ public class Content {
    * @throws NullPointerException if <code>url</code> is <code>null</code>.
    */
   public void setURL(final URL url) {
-    _urlString = url.toString(); // Throws NullPointerException if url is null.
-    _url = url;
+    synchronized (this) {
+      setLocation(url.toString()); // Throws NullPointerException if url is null.
+      _url = url;
+    }
   }
 
   /**
@@ -198,9 +256,9 @@ public class Content {
           _url = _uri.toURL(); // May throw IllegalArgumentException, MalformedURLException.
         }
       }
-    }
 
-    return _url;
+      return _url;
+    }
   }
 
   /**
@@ -210,7 +268,9 @@ public class Content {
    * @throws NullPointerException if <code>url</code> is <code>null</code>.
    */
   public void setURL(final String url) {
-    _urlString = url.trim(); // Throws NullPointerException if url is null.
+    synchronized (this) {
+      setLocation(url.trim()); // Throws NullPointerException if url is null.
+    }
   }
 
   /**
@@ -230,7 +290,10 @@ public class Content {
    * @see #getEncoding
    */
   public void setEncoding(final String encoding) {
-    _encoding = encoding;
+    synchronized (this) {
+      _encoding = encoding;
+      _encodingRead = false;
+    }
   }
 
   /**
@@ -250,7 +313,10 @@ public class Content {
    * @see #getLength
    */
   public void setLength(final long length) {
-    _length = length;
+    synchronized (this) {
+      _length = length;
+      _lengthRead = false;
+    }
   }
 
   /**
@@ -270,7 +336,10 @@ public class Content {
    * @see #getType
    */
   public void setType(final String type) {
-    _type = type;
+    synchronized (this) {
+      _type = type;
+      _typeRead = false;
+    }
   }
 
   /**
@@ -291,7 +360,10 @@ public class Content {
    * @see #getLastModified
    */
   public void setLastModified(final long lastModified) {
-    _lastModified = lastModified;
+    synchronized (this) {
+      _lastModified = lastModified;
+      _lastModifiedRead = false;
+    }
   }
 
   /**
@@ -367,12 +439,13 @@ public class Content {
    */
   public boolean isValid() {
     synchronized (this) {
-      return _connected != null && _connected.booleanValue();
+      return _connected;
     }
   }
 
   /**
-   * Connects to the specified URL, if not already done.
+   * Connects to the specified URL, if not already done successfully.
+   * Connecting, and reading the response, each time out after 20 seconds.
    *
    * @throws SecurityException        if a required system property value cannot be accessed.
    * @throws IllegalArgumentException if the URL is not absolute.
@@ -381,76 +454,100 @@ public class Content {
    * @see #getURL
    */
   public void connect() throws IOException {
-    boolean connect = false;
-
-    synchronized (this) {
-      if (_connected == null) {
-        _connected = Boolean.FALSE;
-        connect = true;
+    // One at a time, but without holding the lock of this content, as connecting may take a while
+    synchronized (_connectLock) {
+      final URL url;
+      final int locationCount;
+      synchronized (this) {
+        if (_connected) {
+          return;
+        }
+        url = getURL(); // May throw MalformedURLException, IllegalArgumentException, SecurityException.
+        locationCount = _locationCount;
       }
-    }
-
-    if (connect) {
-      final URL url = getURL(); // May throw MalformedURLException, IllegalArgumentException, SecurityException.
 
       // The connection object is created by invoking the openConnection method on a URL.
       final URLConnection conn = url.openConnection(); // May throw IOException.
+
+      if (conn instanceof JarURLConnection && !"file".equalsIgnoreCase(((JarURLConnection) conn).getJarFileURL().getProtocol())) {
+        // The JAR file would be downloaded by another connection, to which the timeouts do not apply
+        throw new IOException("Cannot connect to a JAR file which is not local: " + url);
+      }
 
       // The setup parameters and general request properties are manipulated.
       conn.setAllowUserInteraction(false); // Shall not throw IllegalStateException.
       conn.setDoInput(true); // Shall not throw IllegalStateException.
       conn.setDoOutput(false); // Shall not throw IllegalStateException.
-      //conn.setIfModifiedSince(0L); // Shall not throw IllegalStateException.
-      conn.setUseCaches(true); // Shall not throw IllegalStateException.
-      //conn.setRequestProperty(key, value); // Shall not throw IllegalStateException, NullPointerException because of key.
-      //conn.setConnectTimeout(20000); // Shall not throw IllegalArgumentException.
-      //conn.setReadTimeout(20000); // Shall not throw IllegalArgumentException.
+      conn.setUseCaches(!(conn instanceof JarURLConnection)); // A cached JAR file stays open
+      conn.setConnectTimeout(TIMEOUT);
+      conn.setReadTimeout(TIMEOUT);
 
       // The actual connection to the remote object is made, using the connect method.
       conn.connect(); // May throw SocketTimeoutException, IOException.
 
-      // The remote object becomes available.
-      // The header fields and the contents of the remote object can be accessed.
-      //Object content = conn.getContent(); // May throw IOException, UnknownServiceException.
-      //InputStream in = conn.getInputStream(); // May throw IOException, UnknownServiceException.
-      //conn.getHeaderField();
-      final String encoding = conn.getContentEncoding(); // May be null.
-      final long length = conn.getContentLength(); // May be negative.
-      final String type = conn.getContentType(); // May be null.
-      final long lastModified = conn.getLastModified(); // 0L or more.
+      try {
+        if (conn instanceof HttpURLConnection) {
+          // Waits for the response: reading a header does not tell if that failed
+          ((HttpURLConnection) conn).getResponseCode(); // May throw SocketTimeoutException, IOException.
+        }
 
-      // Override the metadata only if pertinent.
-      if (encoding != null) {
-        _encoding = encoding;
-      }
+        // The remote object becomes available.
+        // The header fields and the contents of the remote object can be accessed.
+        final String encoding = conn.getContentEncoding(); // May be null.
+        final long length = conn.getContentLengthLong(); // May be negative.
+        final String type = conn.getContentType(); // May be null.
+        final long lastModified = conn.getLastModified(); // 0L or more.
 
-      if (length >= 0L) {
-        _length = length;
-      }
+        synchronized (this) {
+          if (locationCount != _locationCount) {
+            // This is the metadata of a previous location
+            return;
+          }
 
-      if ((type != null) && !"content/unknown".equals(type)) {
-        _type = type;
-      }
+          // Override the metadata only if pertinent.
+          if (encoding != null) {
+            _encoding = encoding;
+            _encodingRead = true;
+          }
 
-      if (lastModified > 0L) {
-        _lastModified = lastModified;
-      }
+          if (length >= 0L) {
+            _length = length;
+            _lengthRead = true;
+          }
 
-      synchronized (this) {
-        _connected = Boolean.TRUE;
+          if ((type != null) && !"content/unknown".equals(type)) {
+            _type = type;
+            _typeRead = true;
+          }
+
+          if (lastModified > 0L) {
+            _lastModified = lastModified;
+            _lastModifiedRead = true;
+          }
+
+          _connected = true;
+        }
+      } finally {
+        release(conn);
       }
     }
   }
 
   /**
-   * Indicates whether some other object is "equal to" this one.
-   * Two objects are the same if their string representations are the same.
-   * Examples of valid instances for <code>obj</code>: <code>Content</code>, <code>URL</code>, <code>URI</code>, <code>String</code>, etc.
-   *
-   * @param obj the reference object with which to compare. May be <code>null</code>.
-   * @return <code>true</code> if this object is the same as the <code>obj</code> argument; <code>false</code> otherwise.
-   * @see #toString
+   * Releases the resources of a connection, like the file it opened: Windows does not delete an open file.
    */
+  private static void release(final URLConnection conn) {
+    if (conn instanceof HttpURLConnection) {
+      ((HttpURLConnection) conn).disconnect();
+      return;
+    }
+    try {
+      conn.getInputStream().close();
+    } catch (IOException e) {
+      // There is nothing to release
+    }
+  }
+
   /**
    * Tests if a location is a Windows path with a drive letter, like <code>C:\\music\\a.mp3</code> or <code>C:/music/a.mp3</code>.
    */
@@ -495,9 +592,18 @@ public class Content {
     }
   }
 
+  /**
+   * Indicates whether some other object is "equal to" this one.
+   * Two contents are the same if their locations are the same, their metadata is not compared.
+   * A content is not equal to an object of another class, like a <code>String</code>, <code>URL</code> or <code>URI</code>.
+   *
+   * @param obj the reference object with which to compare. May be <code>null</code>.
+   * @return <code>true</code> if this object is the same as the <code>obj</code> argument; <code>false</code> otherwise.
+   * @see #toString
+   */
   @Override
   public boolean equals(final Object obj) {
-    return obj != null && _urlString.equals(obj.toString());
+    return this == obj || (obj instanceof Content && _urlString.equals(((Content) obj)._urlString));
   }
 
   /**
