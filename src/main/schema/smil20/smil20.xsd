@@ -23,6 +23,10 @@
   <xs:element name="head">
     <xs:complexType>
       <xs:sequence>
+        <!-- WPL: author, guid and title -->
+        <xs:element name="author" type="xs:string" minOccurs="0"/>
+        <xs:element name="guid" type="xs:string" minOccurs="0"/>
+        <xs:element name="title" type="xs:string" minOccurs="0"/>
         <xs:element name="meta" minOccurs="0" maxOccurs="unbounded">
           <xs:complexType>
             <xs:attribute name="name" type="xs:string"/>
@@ -123,6 +127,12 @@
         <xs:attribute name="cid" type="xs:string"/>
         <!-- Tracking ID -->
         <xs:attribute name="tid" type="xs:string"/>
+        <xs:attribute name="albumTitle" type="xs:string"/>
+        <xs:attribute name="albumArtist" type="xs:string"/>
+        <xs:attribute name="trackTitle" type="xs:string"/>
+        <xs:attribute name="trackArtist" type="xs:string"/>
+        <!-- In milliseconds -->
+        <xs:attribute name="duration" type="xs:string"/>
       </xs:extension>
     </xs:complexContent>
   </xs:complexType>
