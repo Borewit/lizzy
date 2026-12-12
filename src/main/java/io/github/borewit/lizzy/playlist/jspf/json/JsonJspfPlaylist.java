@@ -1,10 +1,15 @@
 package io.github.borewit.lizzy.playlist.jspf.json;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class JsonJspfPlaylist {
@@ -15,8 +20,22 @@ public class JsonJspfPlaylist {
   private String info;
   private String location;
 
-  @JsonProperty("tracks")
   private List<JsonJspfTrack> tracks = new LinkedList<JsonJspfTrack>();
+
+  /**
+   * The other properties, which are written as they were read.
+   */
+  private final Map<String, Object> others = new LinkedHashMap<>();
+
+  @JsonAnyGetter
+  public Map<String, Object> getOthers() {
+    return others;
+  }
+
+  @JsonAnySetter
+  public void setOther(final String name, final Object value) {
+    others.put(name, value);
+  }
 
   // Getters and Setters
   public String getTitle() {
@@ -59,10 +78,13 @@ public class JsonJspfPlaylist {
     this.location = location;
   }
 
+  @JsonProperty("track")
   public List<JsonJspfTrack> getTracks() {
     return tracks;
   }
 
+  @JsonProperty("track")
+  @JsonAlias("tracks") // As written by Lizzy up to 4.2.0
   public void setTracks(List<JsonJspfTrack> tracks) {
     this.tracks = tracks;
   }
