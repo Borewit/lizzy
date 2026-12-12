@@ -234,7 +234,15 @@ public class Version implements Cloneable, Serializable {
   }
 
   public int compareTo(final Object o) {
-    return hashCode() - ((Version) o).hashCode(); // May throw NullPointerException, ClassCastException.
+    final Version other = (Version) o; // May throw ClassCastException.
+    int ret = Integer.compare(_version, other._version); // May throw NullPointerException.
+    if (ret == 0) {
+      ret = Integer.compare(_revision, other._revision);
+    }
+    if (ret == 0) {
+      ret = Integer.compare(_step, other._step);
+    }
+    return ret;
   }
 
   /**
@@ -246,13 +254,7 @@ public class Version implements Cloneable, Serializable {
    */
   @Override
   public boolean equals(final Object obj) {
-    boolean ret = false;
-
-    if ((obj != null) && (obj instanceof Version)) {
-      ret = (hashCode() == obj.hashCode());
-    }
-
-    return ret;
+    return obj instanceof Version && compareTo(obj) == 0;
   }
 
   @Override

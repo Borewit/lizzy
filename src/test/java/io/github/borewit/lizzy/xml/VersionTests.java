@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,5 +41,16 @@ public class VersionTests {
 
     final String rss = out.toString(StandardCharsets.UTF_8.name());
     assertTrue(rss.contains("<generator>Lizzy v" + projectVersion() + "</generator>"), rss);
+  }
+
+  @Test
+  @DisplayName("Versions are compared by each number, whatever its size")
+  public void compare() {
+    assertEquals(0, new Version(4, 2, 0).compareTo(Version.valueOf("4.2.0")));
+    assertTrue(new Version(4, 2, 1).compareTo(new Version(4, 10, 0)) < 0);
+    assertTrue(new Version(1, 0, 1024).compareTo(new Version(1, 0, 0)) > 0);
+    assertTrue(new Version(2048, 0, 0).compareTo(new Version(1, 0, 0)) > 0);
+    assertNotEquals(new Version(1, 0, 1024), new Version(1, 0, 0));
+    assertEquals(new Version(1, 0, 1024), new Version(1, 0, 1024));
   }
 }

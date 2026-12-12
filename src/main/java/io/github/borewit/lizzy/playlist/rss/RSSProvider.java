@@ -140,7 +140,9 @@ public class RSSProvider extends JaxbPlaylistProvider<Rss> {
         throw new RuntimeException(e);
       }
       url = mediaContent.getUrl();
-      mediaContent.setFileSize(content.getLength());
+      if (content.getLength() >= 0L) {
+        mediaContent.setFileSize(content.getLength());
+      }
       mediaContent.setType(content.getType());
       mediaContent.setIsDefault(true);
 
@@ -165,7 +167,8 @@ public class RSSProvider extends JaxbPlaylistProvider<Rss> {
         throw new RuntimeException(e);
       }
       url = enclosure.getUrl();
-      enclosure.setLength(content.getLength());
+      // The length is required: 0 if it is not known
+      enclosure.setLength(Math.max(0L, content.getLength()));
 
       if (content.getType() != null) {
         enclosure.setType(content.getType());

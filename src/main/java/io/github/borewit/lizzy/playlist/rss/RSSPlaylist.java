@@ -111,7 +111,10 @@ public class RSSPlaylist extends PlaylistWithTextEncoding {
       } else {
         final Media media = new Media(); // NOPMD Avoid instantiating new objects inside loops
         final Content content = new Content(enclosure.getUrl()); // NOPMD Avoid instantiating new objects inside loops
-        content.setLength(enclosure.getLength());
+        if (enclosure.getLength() > 0L) {
+          // 0 is used for a length which is not known
+          content.setLength(enclosure.getLength());
+        }
         content.setType(enclosure.getType());
         media.setSource(content);
         ret.getRootSequence().addComponent(media);
