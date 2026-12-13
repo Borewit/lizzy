@@ -32,6 +32,7 @@ import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -239,6 +240,21 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
       return seconds.setScale(0, RoundingMode.HALF_UP).longValue();
     } catch (NumberFormatException | ArithmeticException e) {
       return -1L;
+    }
+  }
+
+  /**
+   * Searches for a byte order mark at the start of a playlist, as reading does.
+   *
+   * @param content the bytes of the playlist.
+   * @return the text encoding of the byte order mark, <code>null</code> if the playlist does not start with one.
+   */
+  static Charset findByteOrderMark(final byte[] content) {
+    try (BOMInputStream bomInputStream = wrapInBomStream(new ByteArrayInputStream(content))) {
+      return bomInputStream.hasBOM() ? Charset.forName(bomInputStream.getBOM().getCharsetName()) : null;
+    } catch (IOException | UncheckedIOException e) {
+      // Reading from memory does not fail
+      throw new IllegalStateException(e);
     }
   }
 

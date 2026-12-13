@@ -182,6 +182,43 @@ public class M3uTextEncodingTests {
   }
 
   @Test
+  @DisplayName("A .m3u8 which is not written keeps its text encoding and its byte order mark")
+  public void keepM3u8SettingsWhenWritingFails() throws IOException {
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(("\uFEFF" + latin1Path + System.lineSeparator()).getBytes(StandardCharsets.UTF_16LE))) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+    m3u8.getResources().add(resource("C:\\Music\\\uD83D.mp3"));
+
+    assertThrows(UnmappableTextException.class, () -> write(m3u8));
+
+    assertEquals(StandardCharsets.UTF_16LE, m3u8.getTextEncoding(), "Text encoding after the refusal");
+    assertTrue(m3u8.hasByteOrderMark(), "Byte order mark after the refusal");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A first location which starts with the bytes of a byte order mark is not written without byte order mark")
+  @CsvSource({"m3u8, \uFEFFsong.mp3", "m3u, \u00FF\u00FEsong.mp3"})
+  public void refuseLocationWhichStartsWithByteOrderMark(final String providerId, final String location) throws IOException {
+    final AbstractM3UProvider provider = "m3u".equals(providerId) ? new M3UProvider() : new M3U8Provider();
+    final AbstractM3U m3u = (AbstractM3U) provider.toSpecificPlaylist(playlist(location));
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    final AmbiguousTextException exception = assertThrows(AmbiguousTextException.class, () -> m3u.writeTo(out));
+
+    assertEquals(location, exception.getText(), "Text which would be read back as other text");
+    assertEquals(0, out.size(), "Number of bytes written");
+
+    // Behind the header the same location is read back as it is
+    m3u.setExtensionM3U(true);
+    final AbstractM3U readBack;
+    try (InputStream in = new ByteArrayInputStream(write(m3u))) {
+      readBack = (AbstractM3U) provider.readFrom(in);
+    }
+    assertEquals(Arrays.asList(location), locations(readBack), "Locations read back");
+  }
+
+  @Test
   @DisplayName("A .m3u read in a text encoding which cannot be identified is written back byte for byte")
   public void keepUnidentifiedTextEncoding() throws IOException {
     final byte[] content = bytes(Charset.forName("windows-1251"), cyrillicPath);

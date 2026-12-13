@@ -120,6 +120,11 @@ abstract class AbstractM3U implements SpecificPlaylist {
     final byte[] bytes = text.getBytes(withoutOwnByteOrderMark(encoding));
     if (!(_byteOrderMark && isUnicode(encoding))) {
       // Without byte order mark the text encoding is detected when the playlist is read
+      final Charset mark = AbstractM3UProvider.findByteOrderMark(bytes);
+      if (mark != null) {
+        // The first bytes of the first line would be taken for a byte order mark, and left out
+        throw new AmbiguousTextException(text.split("\\R", 2)[0], encoding, mark);
+      }
       final Charset detected = AbstractM3UProvider.detectTextEncoding(bytes, defaultEncoding);
       if (!new String(bytes, detected).equals(text)) {
         throw new AmbiguousTextException(findAmbiguousText(text, withoutOwnByteOrderMark(encoding), detected), encoding, detected);
