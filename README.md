@@ -56,13 +56,17 @@ Without byte order mark, the text encoding is detected:
 * An M3U8, PLS or MPCPL playlist which is not valid UTF-8 is read as windows-1252.
 * A PLP playlist is read as UTF-16LE or UTF-16BE, depending on its first character, or as UTF-8 or windows-1252 if it is not UTF-16.
 
-A text playlist is written in the text encoding it has been read in, with its byte order mark, and a new playlist in the text encoding of the table.
-A PLS, MPCPL or PLP playlist is written in the text encoding of the table instead,
-if the text encoding it has been read in cannot represent its text, or if the text would not be read back the same without byte order mark.
-Writing an M3U playlist with a character its text encoding cannot represent fails with an `UnmappableTextException`,
-unless `setUtf8Fallback(true)` has been called, which writes it as UTF-8 with byte order mark.
-Text which UTF-8 cannot represent either, like an unpaired surrogate, fails with an `UnmappableTextException` with the UTF-8 fallback too.
-In a PLS, MPCPL or PLP playlist such a character is written as `?`.
+An M3U, PLS, MPCPL or PLP playlist is written in the text encoding it has been read in, with its byte order mark, and a new playlist in the text encoding of the table.
+An M3U8 playlist is always written as UTF-8 without byte order mark, whatever text encoding it has been read in.
+
+Writing never changes the text encoding of a playlist to make its text fit, nothing is written instead:
+* Text which the text encoding cannot represent fails with an `UnmappableTextException`, which gives the entry.
+* Text which would be read back as other text fails with an `AmbiguousTextException`, a kind of `UnmappableTextException`.
+  For example `Ã©.mp3` in windows-1252 without byte order mark has the bytes of `é.mp3` in UTF-8, and would be read back as such.
+
+Such a playlist can be written as M3U8, or in a text encoding set with `setTextEncoding`, with a byte order mark where needed.
+`setUtf8Fallback(true)` on an M3U playlist, which writes it as UTF-8 with byte order mark if its text encoding cannot represent its text, is deprecated:
+it changes the text encoding of the whole playlist, which damages the other entries of a playlist which is in another text encoding than the one it has been read in.
 
 ## License
 

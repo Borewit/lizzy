@@ -3,6 +3,7 @@ package io.github.borewit.lizzy.playlist.m3u;
 import io.github.borewit.lizzy.content.Content;
 import io.github.borewit.lizzy.playlist.Media;
 import io.github.borewit.lizzy.playlist.Playlist;
+import io.github.borewit.lizzy.playlist.AmbiguousTextException;
 import io.github.borewit.lizzy.playlist.UnmappableTextException;
 import io.github.borewit.lizzy.util.TestUtil;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DisplayName("M3U text encoding")
+@SuppressWarnings("deprecation")
 public class M3uTextEncodingTests {
 
   private static final String latin1Path = "C:\\Music\\Björk\\Jóga.mp3";
@@ -118,21 +120,121 @@ public class M3uTextEncodingTests {
   }
 
   @Test
-  @DisplayName("Read .m3u8 which is not valid UTF-8 as windows-1252, and write it as it was read")
+  @DisplayName("Read .m3u8 which is not valid UTF-8 as windows-1252, and write it as UTF-8")
   public void readM3u8WhichIsNotUtf8() throws IOException {
-    final byte[] content = bytes(windows1252, latin1Path, windows1252Path);
     final M3U8 m3u8;
-    try (InputStream in = new ByteArrayInputStream(content)) {
+    try (InputStream in = new ByteArrayInputStream(bytes(windows1252, latin1Path, windows1252Path))) {
       m3u8 = (M3U8) new M3U8Provider().readFrom(in);
     }
 
     assertEquals(Arrays.asList(latin1Path, windows1252Path), locations(m3u8), "Locations");
     assertEquals(windows1252, m3u8.getTextEncoding(), "Text encoding");
-    assertArrayEquals(content, write(m3u8), "Content written");
+    assertArrayEquals(bytes(StandardCharsets.UTF_8, latin1Path, windows1252Path), write(m3u8), "Content written");
+    assertEquals(StandardCharsets.UTF_8, m3u8.getTextEncoding(), "Text encoding after writing");
+  }
+
+  @Test
+  @DisplayName("An entry which windows-1252 cannot represent can be added to a .m3u8 read as windows-1252")
+  public void addToM3u8WhichIsNotUtf8() throws IOException {
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(bytes(windows1252, latin1Path))) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+    m3u8.getResources().add(resource(cyrillicPath));
+
+    assertArrayEquals(bytes(StandardCharsets.UTF_8, latin1Path, cyrillicPath), write(m3u8), "Content written");
   }
 
   @ParameterizedTest(name = "{0}")
-  @DisplayName("Every byte of a playlist which is not Unicode is written back as it was read, also the five bytes without character in windows-1252")
+  @DisplayName("A .m3u8 is written as UTF-8 without byte order mark, whatever has been read or set")
+  @CsvSource({"UTF-8", "UTF-16LE", "windows-1252"})
+  public void writeM3u8AsUtf8(final String charsetName) throws IOException {
+    final Charset charset = Charset.forName(charsetName);
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(((charsetName.startsWith("UTF") ? "\uFEFF" : "") + latin1Path + System.lineSeparator()).getBytes(charset))) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+    m3u8.setTextEncoding(charset);
+    m3u8.setByteOrderMark(true);
+
+    assertArrayEquals(bytes(StandardCharsets.UTF_8, latin1Path), write(m3u8), "Content written");
+    assertFalse(m3u8.hasByteOrderMark(), "Byte order mark after writing");
+  }
+
+  @Test
+  @DisplayName("Text in windows-1252 which would be read back as UTF-8 is not written to a .m3u")
+  public void refuseTextWhichLooksLikeUtf8() throws IOException {
+    // In windows-1252 these two characters are the bytes of an e with acute accent in UTF-8
+    final String ambiguous = "C:\\Music\\\u00C3\u00A9.mp3";
+    final M3U m3u = (M3U) new M3UProvider().toSpecificPlaylist(playlist("C:\\Music\\song.mp3", ambiguous));
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    final AmbiguousTextException exception = assertThrows(AmbiguousTextException.class, () -> m3u.writeTo(out));
+
+    assertEquals(ambiguous, exception.getText(), "Text which would be read back as other text");
+    assertEquals(windows1252, exception.getTextEncoding(), "Text encoding");
+    assertEquals(StandardCharsets.UTF_8, exception.getDetectedEncoding(), "Text encoding it would be read back in");
+    assertEquals(0, out.size(), "Number of bytes written");
+
+    // Next to text which is not valid UTF-8 it is read back as it is
+    final M3U mixed = (M3U) new M3UProvider().toSpecificPlaylist(playlist(latin1Path, ambiguous));
+    assertEquals(Arrays.asList(latin1Path, ambiguous), locations(read(new M3UProvider(), write(mixed))), "Locations read back");
+  }
+
+  @Test
+  @DisplayName("A .m3u8 which is not written keeps its text encoding and its byte order mark")
+  public void keepM3u8SettingsWhenWritingFails() throws IOException {
+    final M3U8 m3u8;
+    try (InputStream in = new ByteArrayInputStream(("\uFEFF" + latin1Path + System.lineSeparator()).getBytes(StandardCharsets.UTF_16LE))) {
+      m3u8 = (M3U8) new M3U8Provider().readFrom(in);
+    }
+    m3u8.getResources().add(resource("C:\\Music\\\uD83D.mp3"));
+
+    assertThrows(UnmappableTextException.class, () -> write(m3u8));
+
+    assertEquals(StandardCharsets.UTF_16LE, m3u8.getTextEncoding(), "Text encoding after the refusal");
+    assertTrue(m3u8.hasByteOrderMark(), "Byte order mark after the refusal");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A first location which starts with the bytes of a byte order mark is not written without byte order mark")
+  @CsvSource({"m3u8, \uFEFFsong.mp3", "m3u, \u00FF\u00FEsong.mp3"})
+  public void refuseLocationWhichStartsWithByteOrderMark(final String providerId, final String location) throws IOException {
+    final AbstractM3UProvider provider = "m3u".equals(providerId) ? new M3UProvider() : new M3U8Provider();
+    final AbstractM3U m3u = (AbstractM3U) provider.toSpecificPlaylist(playlist(location));
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+    final AmbiguousTextException exception = assertThrows(AmbiguousTextException.class, () -> m3u.writeTo(out));
+
+    assertEquals(location, exception.getText(), "Text which would be read back as other text");
+    assertEquals(0, out.size(), "Number of bytes written");
+
+    // Behind the header the same location is read back as it is
+    m3u.setExtensionM3U(true);
+    final AbstractM3U readBack;
+    try (InputStream in = new ByteArrayInputStream(write(m3u))) {
+      readBack = (AbstractM3U) provider.readFrom(in);
+    }
+    assertEquals(Arrays.asList(location), locations(readBack), "Locations read back");
+  }
+
+  @Test
+  @DisplayName("A .m3u read in a text encoding which cannot be identified is written back byte for byte")
+  public void keepUnidentifiedTextEncoding() throws IOException {
+    final byte[] content = bytes(Charset.forName("windows-1251"), cyrillicPath);
+    final M3U m3u = read(new M3UProvider(), content);
+
+    assertArrayEquals(content, write(m3u), "Content written");
+
+    // An entry which does not fit is refused, and the text encoding of the playlist is not changed
+    m3u.getResources().add(resource("C:\\Music\\\u65E5\u672C.mp3"));
+    assertThrows(UnmappableTextException.class, () -> write(m3u));
+    assertEquals(windows1252, m3u.getTextEncoding(), "Text encoding after the refusal");
+    assertFalse(m3u.hasByteOrderMark(), "Byte order mark after the refusal");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("Every byte of a playlist which is not Unicode is read without replacement character and written back, also the five bytes without character in windows-1252")
   @CsvSource({"m3u", "m3u8"})
   public void keepEveryWindows1252Byte(final String providerId) throws IOException {
     final byte[] content = withEveryHighByte();
@@ -146,7 +248,12 @@ public class M3uTextEncodingTests {
     final String location = m3u.getResources().get(0).getLocation();
     assertEquals('\u0081', location.charAt(location.indexOf('\u20AC') + 1), "Byte 0x81");
     assertFalse(location.contains("\uFFFD"), "Replacement character");
-    assertArrayEquals(content, write(m3u), "Content written");
+    if ("m3u".equals(providerId)) {
+      assertArrayEquals(content, write(m3u), "Content written");
+    } else {
+      // A .m3u8 is always written as UTF-8
+      assertArrayEquals((location + System.lineSeparator()).getBytes(StandardCharsets.UTF_8), write(m3u), "Content written");
+    }
   }
 
   /**
@@ -236,7 +343,12 @@ public class M3uTextEncodingTests {
     m3u.setTextEncoding(Charset.forName(charsetName));
     m3u.setByteOrderMark(byteOrderMark);
 
-    final String expected = (byteOrderMark ? "\uFEFF" : "") + cyrillicPath + System.lineSeparator();
+    if (!byteOrderMark) {
+      // Without byte order mark it would not be read back as UTF-16 or UTF-32
+      assertThrows(AmbiguousTextException.class, () -> write(m3u));
+      return;
+    }
+    final String expected = "\uFEFF" + cyrillicPath + System.lineSeparator();
     assertArrayEquals(expected.getBytes(Charset.forName(expectedCharsetName)), write(m3u), "Content written");
   }
 
@@ -351,6 +463,12 @@ public class M3uTextEncodingTests {
       sb.append(line).append(System.lineSeparator());
     }
     return sb.toString().getBytes(charset);
+  }
+
+  private static Resource resource(final String location) {
+    final Resource resource = new Resource();
+    resource.setLocation(location);
+    return resource;
   }
 
   private static Playlist playlist(final String... sources) {

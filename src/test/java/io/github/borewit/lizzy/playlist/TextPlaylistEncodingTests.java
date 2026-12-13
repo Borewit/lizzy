@@ -85,15 +85,39 @@ public class TextPlaylistEncodingTests {
   }
 
   @ParameterizedTest(name = "{0}")
-  @DisplayName("A playlist which cannot be written in its text encoding is written in the text encoding of its format")
-  @CsvSource({"pls, UTF-8", "mpcpl, UTF-8", "plp, UTF-16LE"})
-  public void writeUnmappableText(final String providerId, final String formatCharsetName) throws IOException {
+  @DisplayName("A playlist which cannot be written in its text encoding is not written, and keeps its text encoding")
+  @CsvSource({"pls", "mpcpl", "plp"})
+  public void refuseUnmappableText(final String providerId) throws IOException {
     final AbstractTextPlaylist playlist = read(providerId, bytes(text(providerId, CYRILLIC_LOCATION), StandardCharsets.UTF_8, true));
     playlist.setTextEncoding(StandardCharsets.ISO_8859_1);
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-    final String written = new String(write(playlist), Charset.forName(formatCharsetName));
+    final UnmappableTextException exception = assertThrows(UnmappableTextException.class, () -> playlist.writeTo(out));
 
-    assertTrue(written.contains(CYRILLIC_LOCATION), written);
+    assertTrue(exception.getText().contains(CYRILLIC_LOCATION), exception.getText());
+    assertFalse(exception.getText().contains("\n"), "The line which cannot be encoded, not the whole playlist");
+    assertEquals(StandardCharsets.ISO_8859_1, exception.getTextEncoding(), "Text encoding of the exception");
+    assertEquals(StandardCharsets.ISO_8859_1, playlist.getTextEncoding(), "Text encoding of the playlist");
+    assertEquals(0, out.size(), "Number of bytes written");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A new playlist which cannot be written in the text encoding of its format is not written with replacement characters")
+  @CsvSource({"pls", "mpcpl", "plp"})
+  public void refuseUnmappableTextInNewPlaylist(final String providerId) throws IOException {
+    final Playlist generic = new Playlist();
+    generic.getRootSequence().addComponent(new Media(new Content(CYRILLIC_LOCATION)));
+    final Charset previous = formatEncoding(providerId, Charset.forName("windows-1252"));
+    try {
+      final SpecificPlaylist playlist = SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic);
+      final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+      assertThrows(UnmappableTextException.class, () -> playlist.writeTo(out));
+
+      assertEquals(0, out.size(), "Number of bytes written");
+    } finally {
+      formatEncoding(providerId, previous);
+    }
   }
 
   @ParameterizedTest(name = "{0}")
@@ -141,26 +165,26 @@ public class TextPlaylistEncodingTests {
   }
 
   @ParameterizedTest(name = "{0}")
-  @DisplayName("A playlist in ISO-8859-1 which would be read back as UTF-8 is written as UTF-8")
+  @DisplayName("A playlist in windows-1252 which would be read back as UTF-8 is not written")
   @CsvSource({"pls", "mpcpl"})
-  public void writeTextWhichLooksLikeUtf8(final String providerId) throws IOException {
-    // In ISO-8859-1 these two characters are the bytes of an e with acute accent in UTF-8
+  public void refuseTextWhichLooksLikeUtf8(final String providerId) throws IOException {
+    // In windows-1252 these two characters are the bytes of an e with acute accent in UTF-8
     final String location = "\u00C3\u00A9.mp3";
     final AbstractTextPlaylist playlist = read(providerId, bytes(text(providerId, LATIN_LOCATION), StandardCharsets.ISO_8859_1, false));
     final Playlist generic = new Playlist();
     generic.getRootSequence().addComponent(new Media(new Content(location)));
     final AbstractTextPlaylist edited = (AbstractTextPlaylist) playlist.getProvider().toSpecificPlaylist(generic);
     edited.setTextEncoding(playlist.getTextEncoding());
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-    final Playlist readBack = read(providerId, write(edited)).toPlaylist();
+    final AmbiguousTextException exception = assertThrows(AmbiguousTextException.class, () -> edited.writeTo(out));
 
-    assertEquals(location, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
-
-    edited.setByteOrderMark(true);
-    final AbstractTextPlaylist withMark = read(providerId, write(edited));
-    assertTrue(withMark.hasByteOrderMark(), "Byte order mark read back");
-    assertEquals(StandardCharsets.UTF_8, withMark.getTextEncoding(), "Text encoding read back");
-    assertEquals(location, ((Media) withMark.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
+    assertTrue(exception.getText().contains(location), exception.getText());
+    assertFalse(exception.getText().contains("\n"), "The line which is read back as other text, not the whole playlist");
+    assertEquals(playlist.getTextEncoding(), exception.getTextEncoding(), "Text encoding");
+    assertEquals(StandardCharsets.UTF_8, exception.getDetectedEncoding(), "Text encoding it would be read back in");
+    assertEquals(playlist.getTextEncoding(), edited.getTextEncoding(), "Text encoding of the playlist");
+    assertEquals(0, out.size(), "Number of bytes written");
   }
 
   @ParameterizedTest(name = "{0}")
@@ -199,17 +223,38 @@ public class TextPlaylistEncodingTests {
   }
 
   @ParameterizedTest(name = "{0} as {1}")
-  @DisplayName("A playlist which would not be read back in its text encoding, is written in the text encoding of its format")
-  @CsvSource({"plp, ISO-8859-1", "plp, UTF-8", "plp, UTF-16BE", "pls, UTF-16BE", "pls, UTF-16LE", "mpcpl, UTF-16BE"})
-  public void writeReadableWithoutByteOrderMark(final String providerId, final String charsetName) throws IOException {
+  @DisplayName("A playlist which would not be read back in its text encoding without byte order mark, is not written")
+  @CsvSource({"pls, UTF-16BE", "pls, UTF-16LE", "mpcpl, UTF-16BE"})
+  public void refuseUnreadableWithoutByteOrderMark(final String providerId, final String charsetName) throws IOException {
     final Playlist generic = new Playlist();
     generic.getRootSequence().addComponent(new Media(new Content(LATIN_LOCATION)));
     final AbstractTextPlaylist playlist = (AbstractTextPlaylist) SpecificPlaylistFactory.getInstance().findProviderById(providerId).toSpecificPlaylist(generic);
     playlist.setTextEncoding(Charset.forName(charsetName));
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-    final Playlist readBack = read(providerId, write(playlist)).toPlaylist();
+    assertThrows(AmbiguousTextException.class, () -> playlist.writeTo(out));
+    assertEquals(0, out.size(), "Number of bytes written");
 
-    assertEquals(LATIN_LOCATION, ((Media) readBack.getRootSequence().getComponents().get(0)).getSource().toString());
+    playlist.setByteOrderMark(true);
+    final AbstractTextPlaylist readBack = read(providerId, write(playlist));
+    assertEquals(Charset.forName(charsetName), readBack.getTextEncoding(), "Text encoding with byte order mark");
+    assertEquals(LATIN_LOCATION, ((Media) readBack.toPlaylist().getRootSequence().getComponents().get(0)).getSource().toString());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("A PLP playlist is written in the text encoding which has been set, as its text encoding is detected when reading")
+  @CsvSource({"windows-1252", "UTF-8", "UTF-16BE"})
+  public void writePlpInTextEncodingSet(final String charsetName) throws IOException {
+    final Charset encoding = Charset.forName(charsetName);
+    final Playlist generic = new Playlist();
+    generic.getRootSequence().addComponent(new Media(new Content(LATIN_LOCATION)));
+    final AbstractTextPlaylist playlist = (AbstractTextPlaylist) SpecificPlaylistFactory.getInstance().findProviderById("plp").toSpecificPlaylist(generic);
+    playlist.setTextEncoding(encoding);
+
+    final byte[] written = write(playlist);
+
+    assertArrayEquals(bytes(text("plp", LATIN_LOCATION), encoding, false), written, "Bytes written");
+    assertEquals(encoding, read("plp", written).getTextEncoding(), "Text encoding read back");
   }
 
   @ParameterizedTest(name = "{0}")
