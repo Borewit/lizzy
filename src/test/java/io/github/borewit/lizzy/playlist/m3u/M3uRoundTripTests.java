@@ -104,6 +104,19 @@ public class M3uRoundTripTests {
   }
 
   @Test
+  @DisplayName("The header is recognised behind a comment, and a repeated header is kept as a directive")
+  public void detectHeaderBehindComment() throws IOException {
+    final M3U m3u = read(lines("# A comment", "#EXTM3U url-tvg=\"guide.xml\"", "#EXTM3U", "first.mp3"));
+
+    assertTrue(m3u.isExtensionM3U(), "Extension M3U");
+    assertEquals("url-tvg=\"guide.xml\"", m3u.getHeaderAttributes(), "Header attributes");
+    assertEquals(Arrays.asList("# A comment", "#EXTM3U"), m3u.getHeaderDirectives(), "Header directives");
+    final String written = write(m3u);
+    assertEquals(lines("#EXTM3U url-tvg=\"guide.xml\"", "# A comment", "#EXTM3U", "first.mp3"), written);
+    assertEquals(written, write(read(written)), "Written again");
+  }
+
+  @Test
   @DisplayName("An IPTV playlist is written back as it has been read")
   public void keepIptvPlaylist() throws IOException {
     final String content = lines(

@@ -143,7 +143,8 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
             attributes = extInfAttributes(line, titleIndex);
             // Some playlists have no header
             m3uPlaylist.setExtensionM3U(true);
-          } else if (isDirective(directive, EXTM3U) && first && directives.isEmpty() && !m3uPlaylist.isExtensionM3U()) {
+          } else if (isDirective(directive, EXTM3U) && first && !m3uPlaylist.isExtensionM3U()) {
+            // The header, also behind comments, which are written behind it
             m3uPlaylist.setExtensionM3U(true);
             final String headerAttributes = line.substring(EXTM3U.length()).trim();
             m3uPlaylist.setHeaderAttributes(headerAttributes.isEmpty() ? null : headerAttributes);
