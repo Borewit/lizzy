@@ -117,7 +117,8 @@ public class AsxPlaylistAdapter implements SpecificPlaylist {
         final DurationElement duration = entry.getDURATION();
         final Long millis = duration == null ? null : AsxDuration.parse(duration.getVALUE());
 
-        if (millis != null) {
+        // A media cannot have a duration of zero
+        if (millis != null && millis > 0L) {
           media.setDuration(millis);
         }
 

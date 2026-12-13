@@ -69,6 +69,18 @@ public class AsxDurationTests {
     assertNull(media(playlist, 2).getDuration(), "Duration which is not given");
   }
 
+  @ParameterizedTest(name = "{0}")
+  @DisplayName("An entry with a duration of zero is read without duration")
+  @ValueSource(strings = {"00:00:00", "0.0001"})
+  public void readZeroDuration(final String value) throws IOException {
+    final String asx = "<ASX VERSION=\"3.0\"><ENTRY><REF HREF=\"http://example.com/a.mp3\"/><DURATION VALUE=\"" + value + "\"/></ENTRY></ASX>";
+
+    final Playlist playlist = new AsxProvider().readFrom(new ByteArrayInputStream(asx.getBytes(StandardCharsets.US_ASCII))).toPlaylist();
+
+    assertEquals(1, playlist.getRootSequence().getComponentsNumber(), "Number of entries");
+    assertNull(media(playlist, 0).getDuration(), "Duration");
+  }
+
   @Test
   @DisplayName("The duration of an entry is written, and read back")
   public void writeDuration() throws IOException {
