@@ -45,6 +45,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 
 import static io.github.borewit.lizzy.playlist.AbstractPlaylistProvider.wrapInBomStream;
@@ -111,6 +112,10 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     String line;
     String songName = null;
     long songLength = -1L;
+    String attributes = null;
+    // The directives and comments since the last entry
+    List<String> directives = new ArrayList<>();
+    boolean first = true;
 
     while ((line = reader.readLine()) != null) // May throw IOException.
     {
@@ -126,33 +131,93 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
         } else if (firstChar == '#') {
           final String directive = line.toUpperCase(Locale.ROOT);
           if (isDirective(directive, EXTINF)) {
+            if (first) {
+              // What precedes the first entry belongs to the playlist
+              m3uPlaylist.getHeaderDirectives().addAll(directives);
+              directives = new ArrayList<>();
+              first = false;
+            }
             final int titleIndex = indexOfExtInfTitle(line);
             songName = titleIndex < 0 ? null : line.substring(titleIndex);
             songLength = parseExtInfDuration(line);
+            attributes = extInfAttributes(line, titleIndex);
             // Some playlists have no header
             m3uPlaylist.setExtensionM3U(true);
-          } else if (isDirective(directive, EXTM3U)) {
+          } else if (isDirective(directive, EXTM3U) && first && directives.isEmpty() && !m3uPlaylist.isExtensionM3U()) {
             m3uPlaylist.setExtensionM3U(true);
+            final String headerAttributes = line.substring(EXTM3U.length()).trim();
+            m3uPlaylist.setHeaderAttributes(headerAttributes.isEmpty() ? null : headerAttributes);
+          } else if (isDirective(directive, EXTM3U)) {
+            // A header which is repeated further on, as in playlists which have been joined
+            m3uPlaylist.setExtensionM3U(true);
+            directives.add(line);
+          } else {
+            // Another directive, like #EXTVLCOPT or #EXTGRP, or a comment: kept as it is
+            directives.add(line);
           }
-          // Otherwise ignore the comment.
-          // In particular VLC directives "EXTVLCOPT:<param>=<value>" are ignored.
-          // The same applies to #EXTART for album artist and #EXTALB for album title.
         } else {
           final Resource resource = new Resource(); // NOPMD Avoid instantiating new objects inside loops
           resource.setLocation(line);
           resource.setName(songName); // songName may be null.
 
           resource.setLength(songLength);
+          if (first && attributes == null) {
+            // An entry without #EXTINF directive: what precedes the first entry belongs to the playlist
+            m3uPlaylist.getHeaderDirectives().addAll(directives);
+          } else {
+            resource.getDirectives().addAll(directives);
+          }
+          if (attributes != null && !attributes.isEmpty()) {
+            try {
+              resource.setAttributes(attributes);
+            } catch (IllegalArgumentException e) {
+              // Attributes with a quote which is not closed cannot be written back: they are left out, as before
+              resource.setAttributes(null);
+            }
+          }
 
           m3uPlaylist.getResources().add(resource);
 
           songName = null;
           songLength = -1L;
+          attributes = null;
+          directives = new ArrayList<>();
+          first = false;
         }
       }
     }
 
+    // What follows the last entry, like #EXT-X-ENDLIST
+    if (m3uPlaylist.getResources().isEmpty()) {
+      m3uPlaylist.getHeaderDirectives().addAll(directives);
+    } else {
+      m3uPlaylist.getFooterDirectives().addAll(directives);
+    }
+
     return m3uPlaylist;
+  }
+
+  /**
+   * Gives the attributes of an <code>#EXTINF</code> directive: <code>#EXTINF:&lt;duration&gt; [&lt;attributes&gt;],&lt;title&gt;</code>.
+   *
+   * @param line       an <code>#EXTINF</code> directive.
+   * @param titleIndex the index of the first character of the title, <code>-1</code> if there is no title.
+   * @return the attributes, empty if there are none. Not <code>null</code>.
+   */
+  static String extInfAttributes(final String line, final int titleIndex) {
+    if (line.length() <= EXTINF.length() || line.charAt(EXTINF.length()) != ':') {
+      return "";
+    }
+    final int end = titleIndex < 0 ? line.length() : titleIndex - 1;
+    int start = EXTINF.length() + 1;
+    while (start < end && Character.isWhitespace(line.charAt(start))) {
+      start++;
+    }
+    // Skips the duration
+    while (start < end && !Character.isWhitespace(line.charAt(start))) {
+      start++;
+    }
+    return start >= end ? "" : line.substring(start, end).trim();
   }
 
   /**

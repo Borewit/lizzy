@@ -59,6 +59,21 @@ abstract class AbstractM3U implements SpecificPlaylist {
   private boolean _extensionM3U = false;
 
   /**
+   * The attributes of the #EXTM3U header, as they are in the playlist.
+   */
+  private String _headerAttributes = null;
+
+  /**
+   * The directives and comments which precede the first entry.
+   */
+  private final List<String> _headerDirectives = new ArrayList<>();
+
+  /**
+   * The directives and comments which follow the last entry.
+   */
+  private final List<String> _footerDirectives = new ArrayList<>();
+
+  /**
    * The text encoding of this playlist, <code>null</code> to use the default text encoding of the playlist type.
    */
   private Charset _textEncoding = null;
@@ -182,8 +197,14 @@ abstract class AbstractM3U implements SpecificPlaylist {
     }
 
     if (_extensionM3U) {
-      sb.append("#EXTM3U").append(lineSeparator);
+      sb.append("#EXTM3U");
+      if (_headerAttributes != null) {
+        sb.append(' ').append(_headerAttributes);
+      }
+      sb.append(lineSeparator);
     }
+
+    appendDirectives(sb, _headerDirectives, lineSeparator);
 
     for (Resource resource : _resources) {
       if (resource.getLocation() == null) {
@@ -191,17 +212,47 @@ abstract class AbstractM3U implements SpecificPlaylist {
         continue;
       }
 
-      // An entry of which neither the title nor the length is known, has no directive
-      if (_extensionM3U && (resource.getName() != null || resource.getLength() >= 0L)) {
-        sb.append("#EXTINF:").append(resource.getLength()).append(',');
+      // An entry of which neither the title, the length nor an attribute is known, has no directive
+      if (_extensionM3U && (resource.getName() != null || resource.getLength() >= 0L || resource.getAttributes() != null)) {
+        sb.append("#EXTINF:").append(resource.getLength());
+        if (resource.getAttributes() != null) {
+          sb.append(' ').append(resource.getAttributes());
+        }
+        sb.append(',');
         sb.append(resource.getName() == null ? resource.getLocation() : resource.getName());
         sb.append(lineSeparator);
       }
 
+      appendDirectives(sb, resource.getDirectives(), lineSeparator);
+
       sb.append(resource.getLocation()).append(lineSeparator);
     }
 
+    appendDirectives(sb, _footerDirectives, lineSeparator);
+
     return sb.toString();
+  }
+
+  /**
+   * Appends directives and comments, one per line.
+   * A line which does not start with <code>#</code> would be read back as an entry, so it is written as a comment.
+   */
+  private static void appendDirectives(final StringBuilder sb, final List<String> directives, final String lineSeparator) {
+    for (String directive : directives) {
+      if (directive == null) {
+        continue;
+      }
+      for (String line : directive.split("\\R")) {
+        final String trimmed = line.trim();
+        if (trimmed.isEmpty()) {
+          continue;
+        }
+        if (trimmed.charAt(0) != '#') {
+          sb.append('#');
+        }
+        sb.append(trimmed).append(lineSeparator);
+      }
+    }
   }
 
   /**
@@ -373,6 +424,52 @@ abstract class AbstractM3U implements SpecificPlaylist {
   @Deprecated
   public boolean isUtf8Fallback() {
     return _utf8Fallback;
+  }
+
+  /**
+   * Returns the attributes of the <code>#EXTM3U</code> header, like <code>url-tvg="http://example.com/guide.xml"</code> in an IPTV playlist.
+   * They are only written for an Extension M3U.
+   *
+   * @return the attributes, as they are in the playlist. May be <code>null</code>.
+   * @see #setHeaderAttributes
+   */
+  public String getHeaderAttributes() {
+    return _headerAttributes;
+  }
+
+  /**
+   * Initializes the attributes of the <code>#EXTM3U</code> header.
+   *
+   * @param headerAttributes the attributes, as they are written in the playlist. May be <code>null</code>.
+   * @throws IllegalArgumentException if the attributes hold a line break.
+   * @see #getHeaderAttributes
+   */
+  public void setHeaderAttributes(final String headerAttributes) {
+    final String trimmed = headerAttributes == null ? "" : headerAttributes.trim();
+    if (trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException("Attributes with a line break");
+    }
+    _headerAttributes = trimmed.isEmpty() ? null : trimmed;
+  }
+
+  /**
+   * Returns the directives and comments which precede the first entry, like <code>#PLAYLIST:Favourites</code>.
+   * They are written back as they are, behind the <code>#EXTM3U</code> header.
+   *
+   * @return a list of lines starting with <code>#</code>. May be empty but not <code>null</code>.
+   */
+  public List<String> getHeaderDirectives() {
+    return _headerDirectives;
+  }
+
+  /**
+   * Returns the directives and comments which follow the last entry, like <code>#EXT-X-ENDLIST</code>.
+   * They are written back as they are, at the end of the playlist.
+   *
+   * @return a list of lines starting with <code>#</code>. May be empty but not <code>null</code>.
+   */
+  public List<String> getFooterDirectives() {
+    return _footerDirectives;
   }
 
   /**
