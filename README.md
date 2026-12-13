@@ -9,6 +9,8 @@ convert and save almost any type of [multimedia playlist](https://en.wikipedia.o
 
 Two versatile command-line tools are also available at [Lizzy Transcode](https://github.com/Borewit/lizzy-transcode).
 
+Lizzy is used by [listFix()](https://github.com/Borewit/listFix), an application which repairs the broken entries of playlists.
+
 ## Origin
 
 Lizzy has been forked from [sourceforge.net/projects/lizzy](https://sourceforge.net/projects/lizzy/)
