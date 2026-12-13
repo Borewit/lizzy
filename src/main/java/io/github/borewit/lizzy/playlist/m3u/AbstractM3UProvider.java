@@ -99,19 +99,7 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     final ByteOrderMark bom = bomInputStream.getBOM();
     final byte[] content = bomInputStream.readAllBytes();
 
-    final Charset encoding;
-    if (hasBom) {
-      encoding = Charset.forName(bom.getCharsetName());
-    } else if (isAscii(content)) {
-      encoding = defaultEncoding;
-    } else if (isUtf8(content)) {
-      encoding = StandardCharsets.UTF_8;
-    } else if (StandardCharsets.UTF_8.equals(defaultEncoding)) {
-      // Reading it as UTF-8 would replace every non-ASCII character
-      encoding = NOT_UTF8_ENCODING;
-    } else {
-      encoding = defaultEncoding;
-    }
+    final Charset encoding = hasBom ? Charset.forName(bom.getCharsetName()) : detectTextEncoding(content, defaultEncoding);
 
     final BufferedReader reader = new BufferedReader(new StringReader(new String(content, encoding)));
 
@@ -252,6 +240,24 @@ abstract class AbstractM3UProvider implements SpecificPlaylistProvider {
     } catch (NumberFormatException | ArithmeticException e) {
       return -1L;
     }
+  }
+
+  /**
+   * Gives the text encoding a playlist without byte order mark is read in.
+   *
+   * @param content         the bytes of the playlist.
+   * @param defaultEncoding the default text encoding of the playlist type.
+   * @return the text encoding the playlist is read in.
+   */
+  static Charset detectTextEncoding(final byte[] content, final Charset defaultEncoding) {
+    if (isAscii(content)) {
+      return defaultEncoding;
+    }
+    if (isUtf8(content)) {
+      return StandardCharsets.UTF_8;
+    }
+    // Reading it as UTF-8 would replace every non-ASCII character
+    return StandardCharsets.UTF_8.equals(defaultEncoding) ? NOT_UTF8_ENCODING : defaultEncoding;
   }
 
   private static boolean isAscii(final byte[] content) {

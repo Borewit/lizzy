@@ -5,6 +5,7 @@ import io.github.borewit.lizzy.playlist.internal.PlaylistTextReader;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -39,7 +40,7 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
   /**
    * Specifies the text encoding this playlist is written in.
    * A playlist which cannot be represented in it, or which would be read back as other text without a byte order mark,
-   * is written in the text encoding of the playlist format.
+   * is not written: the text encoding is never changed to make the playlist fit.
    *
    * @param textEncoding a text encoding, <code>null</code> to use the text encoding of the playlist format.
    * @throws IllegalArgumentException if the text encoding can only be used for reading, like <code>ISO-2022-CN</code>.
@@ -76,47 +77,82 @@ public abstract class AbstractTextPlaylist implements SpecificPlaylist {
 
   /**
    * Writes the text of this playlist, in its text encoding.
-   * Text which cannot be represented in it, or which would be read back as other text, is written in the text encoding of the playlist format.
+   * The text encoding is never changed to make the text fit: nothing is written if the text cannot be encoded.
    *
    * @param out             the stream to write to. Shall not be <code>null</code>.
    * @param text            the text of this playlist.
    * @param defaultEncoding the text encoding of the playlist format.
-   * @throws IOException if any I/O error occurs.
+   * @throws UnmappableTextException if a line cannot be represented in the text encoding of this playlist.
+   * @throws AmbiguousTextException  if the text would be read back as other text, because the playlist has no byte order mark
+   *                                 and its bytes are valid in the text encoding which is detected when reading.
+   * @throws IOException             if any I/O error occurs.
    */
   protected void writeText(final OutputStream out, final String text, final Charset defaultEncoding) throws IOException {
-    out.write(encode(text, defaultEncoding));
+    final byte[] bytes = encode(text, defaultEncoding);
+    out.write(bytes);
     out.flush();
   }
 
-  private byte[] encode(final String text, final Charset defaultEncoding) {
+  private byte[] encode(final String text, final Charset defaultEncoding) throws UnmappableTextException {
     if (textEncoding == null && byteOrderMark == null) {
       // Nothing has been specified for this playlist: as the text encoding of the playlist format writes it
-      return text.getBytes(defaultEncoding);
+      checkEncodable(text, withoutOwnByteOrderMark(defaultEncoding));
+      final byte[] bytes = text.getBytes(defaultEncoding);
+      if (withoutOwnByteOrderMark(defaultEncoding).equals(defaultEncoding)) {
+        // No byte order mark has been written by the encoder
+        checkReadBack(bytes, text, defaultEncoding, defaultEncoding);
+      }
+      return bytes;
     }
     final Charset encoding = withoutOwnByteOrderMark(textEncoding == null ? defaultEncoding : textEncoding);
-    if (encoding.newEncoder().canEncode(text)) {
-      final byte[] bytes = encode(text, encoding, hasByteOrderMark());
-      if (isReadBack(bytes, text, encoding, defaultEncoding)) {
-        return bytes;
-      }
+    checkEncodable(text, encoding);
+    final boolean mark = hasByteOrderMark() && isUnicode(encoding);
+    final byte[] bytes = (mark ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
+    if (!mark) {
+      checkReadBack(bytes, text, encoding, defaultEncoding);
     }
-    return encode(text, withoutOwnByteOrderMark(defaultEncoding), hasByteOrderMark());
+    return bytes;
   }
 
-  private static byte[] encode(final String text, final Charset encoding, final boolean byteOrderMark) {
-    return (byteOrderMark && isUnicode(encoding) ? BYTE_ORDER_MARK + text : text).getBytes(encoding);
+  private static void checkEncodable(final String text, final Charset encoding) throws UnmappableTextException {
+    if (!encoding.canEncode()) {
+      throw new UnmappableTextException(text, encoding);
+    }
+    final CharsetEncoder encoder = encoding.newEncoder();
+    if (!encoder.canEncode(text)) {
+      throw new UnmappableTextException(firstLineWhichCannotBeEncoded(text, encoder), encoding);
+    }
   }
 
   /**
-   * Tests if the bytes of this playlist are read back as the same text.
+   * Checks that the bytes of this playlist are read back as the same text.
    * Without byte order mark the text encoding is not known when reading.
    */
-  private boolean isReadBack(final byte[] bytes, final String text, final Charset encoding, final Charset defaultEncoding) {
-    if (hasByteOrderMark() && isUnicode(encoding)) {
-      // The byte order mark tells the text encoding
-      return true;
+  private static void checkReadBack(final byte[] bytes, final String text, final Charset encoding, final Charset defaultEncoding) throws AmbiguousTextException {
+    final Charset detected = PlaylistTextReader.detectTextEncoding(bytes, defaultEncoding);
+    if (!new String(bytes, detected).equals(text)) {
+      // The line which is read back as other text, the complete text if each line on its own is read back
+      String ambiguous = text;
+      for (final String line : text.split("\\R")) {
+        if (!new String(line.getBytes(encoding), detected).equals(line)) {
+          ambiguous = line;
+          break;
+        }
+      }
+      throw new AmbiguousTextException(ambiguous, encoding, detected);
     }
-    return new String(bytes, PlaylistTextReader.detectTextEncoding(bytes, defaultEncoding)).equals(text);
+  }
+
+  /**
+   * @return the first line of the text which the encoder cannot encode, the complete text if every line can be encoded.
+   */
+  private static String firstLineWhichCannotBeEncoded(final String text, final CharsetEncoder encoder) {
+    for (final String line : text.split("\\R")) {
+      if (!encoder.canEncode(line)) {
+        return line;
+      }
+    }
+    return text;
   }
 
   private static boolean isUnicode(final Charset encoding) {

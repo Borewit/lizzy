@@ -87,12 +87,14 @@ abstract class AbstractM3U implements SpecificPlaylist {
   /**
    * Writes this playlist.
    * Resources without a location are left out.
-   * Nothing is written if the playlist cannot be encoded.
+   * The text encoding of the playlist is never changed to make it fit: nothing is written if the playlist cannot be encoded.
    *
    * @param out             the output stream to write to.
    * @param defaultEncoding the text encoding to use if none has been set on this playlist.
    * @throws UnmappableTextException if an entry cannot be represented in the text encoding, and the UTF-8 fallback is not enabled,
    *                                 or if an entry cannot be represented in UTF-8 either, like an unpaired surrogate.
+   * @throws AmbiguousTextException  if the playlist would be read back as other text, because it has no byte order mark
+   *                                 and its bytes are valid in the text encoding which is detected when reading.
    * @throws IOException             if any I/O error occurs.
    */
   protected void writeTo(final OutputStream out, final Charset defaultEncoding) throws IOException {
@@ -115,8 +117,44 @@ abstract class AbstractM3U implements SpecificPlaylist {
       throw new UnmappableTextException(unmappable, encoding);
     }
 
-    out.write(text.getBytes(withoutOwnByteOrderMark(encoding))); // Throws NullPointerException if out is null. May throw IOException.
+    final byte[] bytes = text.getBytes(withoutOwnByteOrderMark(encoding));
+    if (!(_byteOrderMark && isUnicode(encoding))) {
+      // Without byte order mark the text encoding is detected when the playlist is read
+      final Charset detected = AbstractM3UProvider.detectTextEncoding(bytes, defaultEncoding);
+      if (!new String(bytes, detected).equals(text)) {
+        throw new AmbiguousTextException(findAmbiguousText(text, withoutOwnByteOrderMark(encoding), detected), encoding, detected);
+      }
+    }
+
+    out.write(bytes); // Throws NullPointerException if out is null. May throw IOException.
     out.flush(); // May throw IOException.
+  }
+
+  /**
+   * Searches for the first entry of this playlist which is read back as other text.
+   *
+   * @param text     the complete text of this playlist, as it will be written.
+   * @param encoding the text encoding the playlist is written in.
+   * @param detected the text encoding the playlist would be read back in.
+   * @return the location or the name of that entry, the complete text if there is none.
+   */
+  private String findAmbiguousText(final String text, final Charset encoding, final Charset detected) {
+    for (Resource resource : _resources) {
+      if (resource.getLocation() == null) {
+        continue;
+      }
+      if (!isReadBack(resource.getLocation(), encoding, detected)) {
+        return resource.getLocation();
+      }
+      if (_extensionM3U && resource.getName() != null && !isReadBack(resource.getName(), encoding, detected)) {
+        return resource.getName();
+      }
+    }
+    return text;
+  }
+
+  private static boolean isReadBack(final String text, final Charset encoding, final Charset detected) {
+    return new String(text.getBytes(encoding), detected).equals(text);
   }
 
   private String serialize(final Charset encoding) {
@@ -309,7 +347,11 @@ abstract class AbstractM3U implements SpecificPlaylist {
    * @param utf8Fallback <code>true</code> to marshal the playlist as UTF-8 with a byte order mark in that case,
    *                     <code>false</code> to fail with an {@link UnmappableTextException}.
    * @see #isUtf8Fallback
+   * @deprecated the fallback changes the text encoding of the whole playlist without being asked to,
+   * which damages the entries of a playlist read in another text encoding than the one it is in.
+   * Catch the {@link UnmappableTextException} instead, and write the playlist as M3U8, which is always UTF-8.
    */
+  @Deprecated
   public void setUtf8Fallback(final boolean utf8Fallback) {
     _utf8Fallback = utf8Fallback;
   }
@@ -321,7 +363,9 @@ abstract class AbstractM3U implements SpecificPlaylist {
    * @return <code>true</code> if the playlist is marshalled as UTF-8 with a byte order mark in that case,
    * <code>false</code> if marshalling fails with an {@link UnmappableTextException}.
    * @see #setUtf8Fallback
+   * @deprecated the fallback changes the text encoding of the whole playlist without being asked to, see <code>setUtf8Fallback</code>.
    */
+  @Deprecated
   public boolean isUtf8Fallback() {
     return _utf8Fallback;
   }
