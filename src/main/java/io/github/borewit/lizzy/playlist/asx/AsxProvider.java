@@ -196,9 +196,8 @@ public class AsxProvider extends JaxbPlaylistProvider<Asx> {
 
             if (media.getDuration() != null) {
               final DurationElement duration = new DurationElement();
-              // ToDo
-              // duration.setValue(media.getDuration().longValue());
-              // reference.setDuration(duration);
+              duration.setVALUE(AsxDuration.format(media.getDuration()));
+              entry.setDURATION(duration);
             }
 
             entry.setREF(reference);

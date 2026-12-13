@@ -114,13 +114,12 @@ public class AsxPlaylistAdapter implements SpecificPlaylist {
         final Media media = new Media(); // NOPMD Avoid instantiating new objects inside loops
         media.setSource(new Content(entry.getREF().getHREF())); // NOPMD Avoid instantiating new objects inside loops
 
-        DurationElement duration = entry.getDURATION();
+        final DurationElement duration = entry.getDURATION();
+        final Long millis = duration == null ? null : AsxDuration.parse(duration.getVALUE());
 
-        if (duration == null) {
-          duration = entry.getDURATION();
+        if (millis != null) {
+          media.setDuration(millis);
         }
-
-        // ToDO process duration
 
         currentSequence.addComponent(media);
       }
