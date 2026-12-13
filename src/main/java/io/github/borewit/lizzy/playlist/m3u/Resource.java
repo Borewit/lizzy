@@ -24,6 +24,8 @@
  */
 package io.github.borewit.lizzy.playlist.m3u;
 
+import java.util.ArrayList;
+import java.util.List;
 import io.github.borewit.lizzy.lang.StringUtils;
 
 /**
@@ -47,6 +49,16 @@ public class Resource {
    * The playtime in seconds.
    */
   private long _seconds = -1L;
+
+  /**
+   * The attributes of the #EXTINF directive, as they are in the playlist.
+   */
+  private String _attributes = null;
+
+  /**
+   * The other directives and comments which precede the location.
+   */
+  private final List<String> _directives = new ArrayList<>();
 
   /**
    * Returns the name (or title) of this resource.
@@ -115,5 +127,48 @@ public class Resource {
     } else {
       _seconds = seconds;
     }
+  }
+
+  /**
+   * Returns the attributes of the <code>#EXTINF</code> directive of this resource,
+   * like <code>tvg-id="news" group-title="News, sport"</code> in an IPTV playlist.
+   * They are written back as they have been read, between the length and the name.
+   *
+   * @return the attributes, as they are in the playlist. May be <code>null</code>.
+   * @see #setAttributes
+   */
+  public String getAttributes() {
+    return _attributes;
+  }
+
+  /**
+   * Initializes the attributes of the <code>#EXTINF</code> directive of this resource.
+   *
+   * @param attributes the attributes, as they are written in the playlist. May be <code>null</code>.
+   * @throws IllegalArgumentException if the attributes hold a line break, or a comma which is not in a quoted value:
+   *                                  the name of the resource follows the first such comma.
+   * @see #getAttributes
+   */
+  public void setAttributes(final String attributes) {
+    final String trimmed = attributes == null ? "" : attributes.trim();
+    if (trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException("Attributes with a line break");
+    }
+    // The first character of the name would be the one behind that comma
+    if (AbstractM3UProvider.indexOfExtInfTitle(trimmed) >= 0 || trimmed.chars().filter(c -> c == '"').count() % 2 != 0) {
+      throw new IllegalArgumentException("Attributes with a comma which is not in a quoted value, or with a quote which is not closed");
+    }
+    _attributes = trimmed.isEmpty() ? null : trimmed;
+  }
+
+  /**
+   * Returns the directives and comments of this resource: the lines starting with <code>#</code> which precede its location,
+   * other than its <code>#EXTINF</code> directive. For example <code>#EXTVLCOPT:network-caching=1000</code> or <code>#EXTGRP:News</code>.
+   * They are written back as they are, between the <code>#EXTINF</code> directive and the location.
+   *
+   * @return a list of lines. May be empty but not <code>null</code>.
+   */
+  public List<String> getDirectives() {
+    return _directives;
   }
 }
