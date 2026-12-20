@@ -20,7 +20,7 @@ jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxb
 jaxb-xjc = { module = "org.glassfish.jaxb:jaxb-xjc", version.ref = "jaxb" }
 
 # Property list (plist) playlists
-dd-plist = { module = "com.googlecode.plist:dd-plist", version = "1.31" }
+dd-plist = { module = "com.googlecode.plist:dd-plist", version = "1.32.0" }
 
 # Reads an InputStream with byte order mark
 commons-io = { module = "commons-io:commons-io", version = "2.22.0" }
