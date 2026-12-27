@@ -27,7 +27,7 @@ commons-io = { module = "commons-io:commons-io", version = "2.22.0" }
 
 # JSPF playlists, and the MIME types the tests load from JSON
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version = "2.23" }
-jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = "2.23.0" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = "2.23.1" }
 
 # JUnit Jupiter using Gradle's native JUnit Platform
 junit-bom = { module = "org.junit:junit-bom", version = "6.1.3" }
