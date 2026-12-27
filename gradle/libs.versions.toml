@@ -3,7 +3,7 @@
 
 [versions]
 # The XJC compiler and the JAXB runtime have to be the same version
-jaxb = "4.0.9"
+jaxb = "4.0.10"
 log4j = "2.26.1"
 
 [libraries]
